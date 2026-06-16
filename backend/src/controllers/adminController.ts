@@ -1,0 +1,263 @@
+import { Response, NextFunction } from 'express';
+import User from '../models/User';
+import Doctor from '../models/Doctor';
+import Patient from '../models/Patient';
+import Appointment from '../models/Appointment';
+import Review from '../models/Review';
+import { AuthRequest } from '../types';
+
+export const getDashboardStats = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const [
+      totalUsers,
+      totalDoctors,
+      totalPatients,
+      totalAppointments,
+      totalRevenue,
+      pendingDoctors,
+      monthlyAppointments,
+      recentAppointments,
+    ] = await Promise.all([
+      User.countDocuments(),
+      Doctor.countDocuments(),
+      Patient.countDocuments(),
+      Appointment.countDocuments(),
+      Appointment.aggregate([
+        { $match: { status: 'completed' } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      Doctor.countDocuments({ isApproved: false }),
+      Appointment.aggregate([
+        {
+          $group: {
+            _id: { $month: '$date' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+      Appointment.find()
+        .populate({
+          path: 'doctor',
+          populate: { path: 'user', select: 'name' },
+        })
+        .populate({
+          path: 'patient',
+          populate: { path: 'user', select: 'name' },
+        })
+        .sort({ createdAt: -1 })
+        .limit(10),
+    ]);
+
+    const popularSpecialties = await Doctor.aggregate([
+      { $group: { _id: '$specialty', count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 10 },
+    ]);
+
+    res.json({
+      success: true,
+      stats: {
+        totalUsers,
+        totalDoctors,
+        totalPatients,
+        totalAppointments,
+        totalRevenue: totalRevenue[0]?.total || 0,
+        pendingDoctors,
+        monthlyAppointments,
+        popularSpecialties,
+        recentAppointments,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const manageDoctors = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { page = '1', limit = '20', status } = req.query;
+    const query: any = {};
+    if (status === 'pending') query.isApproved = false;
+    else if (status === 'approved') query.isApproved = true;
+
+    const pageNum = Number(page);
+    const limitNum = Number(limit);
+
+    const doctors = await Doctor.find(query)
+      .populate('user', 'name email avatar phone isActive createdAt')
+      .sort({ createdAt: -1 })
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum);
+
+    const total = await Doctor.countDocuments(query);
+
+    res.json({
+      success: true,
+      doctors,
+      pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const verifyDoctor = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const doctor = await Doctor.findById(req.params.id);
+    if (!doctor) {
+      res.status(404).json({ message: 'الطبيب غير موجود' });
+      return;
+    }
+
+    doctor.isApproved = !doctor.isApproved;
+    await doctor.save();
+
+    res.json({ success: true, message: `تم ${doctor.isApproved ? 'اعتماد' : 'إلغاء اعتماد'} الطبيب بنجاح` });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const toggleUserStatus = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      res.status(404).json({ message: 'المستخدم غير موجود' });
+      return;
+    }
+
+    if (user.role === 'admin') {
+      res.status(403).json({ message: 'لا يمكن تعطيل حساب المشرف' });
+      return;
+    }
+
+    user.isActive = !user.isActive;
+    await user.save();
+
+    res.json({
+      success: true,
+      message: `تم ${user.isActive ? 'تفعيل' : 'تعطيل'} الحساب بنجاح`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getPatients = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { page = '1', limit = '20' } = req.query;
+    const pageNum = Number(page);
+    const limitNum = Number(limit);
+
+    const patients = await Patient.find()
+      .populate('user', 'name email avatar phone isActive createdAt')
+      .sort({ createdAt: -1 })
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum);
+
+    const total = await Patient.countDocuments();
+
+    res.json({
+      success: true,
+      patients,
+      pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAllReviews = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { page = '1', limit = '50' } = req.query;
+    const pageNum = Number(page);
+    const limitNum = Number(limit);
+
+    const reviews = await Review.find()
+      .populate({ path: 'patient', populate: { path: 'user', select: 'name avatar' } })
+      .populate({ path: 'doctor', populate: { path: 'user', select: 'name email' } })
+      .sort({ createdAt: -1 })
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum);
+
+    const total = await Review.countDocuments();
+
+    res.json({
+      success: true,
+      reviews,
+      pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAllUsers = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { page = '1', limit = '50', role, search } = req.query;
+    const pageNum = Number(page);
+    const limitNum = Number(limit);
+    const query: any = {};
+    if (role) query.role = role;
+    if (search) query.name = { $regex: search, $options: 'i' };
+
+    const users = await User.find(query)
+      .sort({ createdAt: -1 })
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum);
+
+    const total = await User.countDocuments(query);
+
+    res.json({
+      success: true,
+      users,
+      pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAdminAnalytics = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const [appointmentStats, doctorStats, userStats] = await Promise.all([
+      Appointment.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            revenue: { $sum: '$amount' },
+          },
+        },
+      ]),
+      Doctor.aggregate([
+        {
+          $group: {
+            _id: '$specialty',
+            count: { $sum: 1 },
+            avgRating: { $avg: '$rating' },
+            avgFee: { $avg: '$consultationFee' },
+          },
+        },
+        { $sort: { count: -1 } },
+      ]),
+      User.aggregate([
+        {
+          $group: {
+            _id: { $month: '$createdAt' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+    ]);
+
+    res.json({
+      success: true,
+      analytics: { appointmentStats, doctorStats, userStats },
+    });
+  } catch (error) {
+    next(error);
+  }
+};

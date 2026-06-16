@@ -1,0 +1,40 @@
+import { Request, Response, NextFunction } from 'express';
+
+interface AppError extends Error {
+  statusCode?: number;
+  code?: number;
+  keyValue?: Record<string, string>;
+  errors?: Record<string, { message: string }>;
+}
+
+export const errorHandler = (err: AppError, req: Request, res: Response, next: NextFunction): void => {
+  let statusCode = err.statusCode || 500;
+  let message = err.message || 'خطأ في الخادم الداخلي';
+
+  if (err.name === 'ValidationError' && err.errors) {
+    statusCode = 400;
+    const messages = Object.values(err.errors).map((e) => e.message);
+    message = messages.join('، ');
+  }
+
+  if (err.code === 11000 && err.keyValue) {
+    statusCode = 400;
+    const field = Object.keys(err.keyValue)[0];
+    message = `قيمة ${field} موجودة مسبقاً`;
+  }
+
+  if (err.name === 'CastError') {
+    statusCode = 400;
+    message = 'معرّف غير صالح';
+  }
+
+  res.status(statusCode).json({
+    success: false,
+    message,
+    stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
+  });
+};
+
+export const notFound = (req: Request, res: Response, next: NextFunction): void => {
+  res.status(404).json({ message: `المسار ${req.originalUrl} غير موجود` });
+};
