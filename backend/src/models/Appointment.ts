@@ -3,16 +3,24 @@ import mongoose, { Schema, Document } from 'mongoose';
 export interface IAppointmentDocument extends Document {
   doctor: mongoose.Types.ObjectId;
   patient: mongoose.Types.ObjectId;
+  familyMemberId?: string;
+  familyMemberName?: string;
+  familyMemberRelation?: string;
   date: Date;
   startTime: string;
   endTime: string;
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
   reason?: string;
   notes?: string;
+  treatment?: string;
+  queueNumber?: number;
   isPaid: boolean;
   amount: number;
   cancelledBy?: string;
   cancellationReason?: string;
+  reminded24h: boolean;
+  reminded2h: boolean;
+  reminded1h: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +37,9 @@ const appointmentSchema = new Schema<IAppointmentDocument>(
       ref: 'Patient',
       required: true,
     },
+    familyMemberId: { type: String },
+    familyMemberName: { type: String },
+    familyMemberRelation: { type: String },
     date: { type: Date, required: true },
     startTime: { type: String, required: true },
     endTime: { type: String, required: true },
@@ -39,10 +50,15 @@ const appointmentSchema = new Schema<IAppointmentDocument>(
     },
     reason: { type: String, maxlength: 500 },
     notes: { type: String, maxlength: 500 },
+    treatment: { type: String, maxlength: 5000 },
+    queueNumber: { type: Number },
     isPaid: { type: Boolean, default: false },
     amount: { type: Number, required: true },
     cancelledBy: { type: String },
     cancellationReason: { type: String },
+    reminded24h: { type: Boolean, default: false },
+    reminded2h: { type: Boolean, default: false },
+    reminded1h: { type: Boolean, default: false },
   },
   {
     timestamps: true,

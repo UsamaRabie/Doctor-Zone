@@ -6,8 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
-import { authApi } from '@/lib/api';
-import { Save, Camera, Lock, CheckCircle, AlertCircle } from 'lucide-react';
+import { authApi, adminApi } from '@/lib/api';
+import { Save, Camera, Lock, CheckCircle, AlertCircle, MessageSquare } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,8 +24,15 @@ export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // WhatsApp settings
+  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [whatsappBusinessId, setWhatsappBusinessId] = useState('');
+  const [whatsappToken, setWhatsappToken] = useState('');
+  const [settingsLoading, setSettingsLoading] = useState(true);
+
   useEffect(() => {
     loadProfile();
+    loadSettings();
   }, []);
 
   const loadProfile = async () => {
@@ -38,6 +46,19 @@ export default function AdminSettingsPage() {
     } catch (error) {
       console.error(error);
     }
+  };
+
+  const loadSettings = async () => {
+    try {
+      const res = await adminApi.getSettings();
+      const s = res.data.settings;
+      if (s) {
+        setWhatsappNumber(s.whatsappNumber || '');
+        setWhatsappBusinessId(s.whatsappBusinessId || '');
+        setWhatsappToken(s.whatsappToken || '');
+      }
+    } catch (e) { console.error(e); }
+    finally { setSettingsLoading(false); }
   };
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -88,6 +109,15 @@ export default function AdminSettingsPage() {
       setMessage({ type: 'error', text: error.response?.data?.message || 'حدث خطأ أثناء تغيير كلمة المرور' });
     }
     setLoading(false);
+  };
+
+  const handleSaveWhatsApp = async () => {
+    setSettingsLoading(true);
+    try {
+      await adminApi.updateSettings({ whatsappNumber, whatsappBusinessId, whatsappToken });
+      toast.success('تم تحديث إعدادات الواتساب بنجاح');
+    } catch (e) { console.error(e); toast.error('حدث خطأ'); }
+    finally { setSettingsLoading(false); }
   };
 
   return (
@@ -156,6 +186,36 @@ export default function AdminSettingsPage() {
             <Button onClick={handleChangePassword} disabled={loading || !currentPassword || !newPassword}>
               <Lock className="h-4 w-4 ml-2" />
               تغيير كلمة المرور
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-green-500" />
+              إعدادات واتساب
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">الرقم اللي هتتبعت منه رسايل التذكير للمرضى على واتساب</p>
+            <div>
+              <label className="block text-sm font-medium mb-1">رقم واتساب (مثال: 201095673814)</label>
+              <Input value={whatsappNumber} onChange={(e) => setWhatsappNumber(e.target.value)} placeholder="201095673814" dir="ltr" />
+              <p className="text-xs text-muted-foreground mt-1">يكتب بدون صفر ولا +، مثال: 201099763724</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">WhatsApp Business ID (اختياري)</label>
+              <Input value={whatsappBusinessId} onChange={(e) => setWhatsappBusinessId(e.target.value)} placeholder="معرف الحساب التجاري" dir="ltr" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">WhatsApp Token (اختياري)</label>
+              <Input value={whatsappToken} onChange={(e) => setWhatsappToken(e.target.value)} placeholder="توكن الوصول" dir="ltr" type="password" />
+              <p className="text-xs text-muted-foreground mt-1">لو مش هتضيف Business ID و Token، الرسايل هتتسجل في الـ console بس</p>
+            </div>
+            <Button onClick={handleSaveWhatsApp} disabled={settingsLoading}>
+              <Save className="h-4 w-4 ml-2" />
+              حفظ إعدادات واتساب
             </Button>
           </CardContent>
         </Card>

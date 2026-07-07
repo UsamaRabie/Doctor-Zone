@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { DollarSign, TrendingUp, Calendar } from 'lucide-react';
+import { DollarSign, TrendingUp, Calendar, Users, UserPlus, UserCheck } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatCard } from '@/components/shared/StatCard';
@@ -36,6 +36,11 @@ export default function EarningsPage() {
               <StatCard title="إجمالي الأرباح" value={formatPrice(totalRevenue)} icon={<DollarSign className="h-6 w-6" />} className="border-r-4 border-green-500" />
               <StatCard title="المواعيد المكتملة" value={stats?.completedAppointments || 0} icon={<Calendar className="h-6 w-6" />} className="border-r-4 border-blue-500" />
               <StatCard title="متوسط العائد لكل موعد" value={formatPrice(totalRevenue / (stats?.completedAppointments || 1))} icon={<TrendingUp className="h-6 w-6" />} className="border-r-4 border-purple-500" />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <StatCard title="إجمالي المرضى" value={stats?.totalPatients || 0} icon={<Users className="h-6 w-6" />} className="border-r-4 border-sky-500" />
+              <StatCard title="مرضى جدد هذا الشهر" value={stats?.thisMonth?.newPatients || 0} icon={<UserPlus className="h-6 w-6" />} className="border-r-4 border-orange-500" />
+              <StatCard title="مرضى عائدون هذا الشهر" value={stats?.thisMonth?.returningPatients || 0} icon={<UserCheck className="h-6 w-6" />} className="border-r-4 border-teal-500" />
             </div>
             <Card><CardHeader><CardTitle>الأرباح الشهرية</CardTitle></CardHeader>
               <CardContent><div className="h-80">

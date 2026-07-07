@@ -7,6 +7,7 @@ import User from '../models/User';
 import { AuthRequest, AppointmentStatus } from '../types';
 import { sendEmail } from '../config/nodemailer';
 import { formatArabicDate } from '../utils/helpers';
+import { emitNotification, getIO } from '../utils/socket';
 import {
   appointmentConfirmationEmail,
   appointmentCancelledEmail,
@@ -14,7 +15,7 @@ import {
 
 export const bookAppointment = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { doctorId, date, startTime, endTime, reason } = req.body;
+    const { doctorId, date, startTime, endTime, reason, familyMemberId, familyMemberName, familyMemberRelation } = req.body;
 
     const patient = await Patient.findOne({ user: req.user?.id });
     if (!patient) {
@@ -40,53 +41,88 @@ export const bookAppointment = async (req: AuthRequest, res: Response, next: Nex
       return;
     }
 
+    const dayName = new Date(date).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+    const workingDay = doctor.workingHours.find((wd) => wd.day.toLowerCase() === dayName);
+
+    if (!workingDay) {
+      res.status(400).json({ message: 'الطبيب لا يعمل في هذا اليوم' });
+      return;
+    }
+
+    const slot = workingDay.slots.find(
+      (s) => s.startTime === startTime && s.date.toDateString() === new Date(date).toDateString()
+    );
+
+    if (!slot) {
+      res.status(400).json({ message: 'هذا الموعد غير متاح، ربما تم حذفه من قبل الطبيب' });
+      return;
+    }
+
+    if (slot.isBlocked) {
+      res.status(400).json({ message: 'هذا الموعد غير متاح' });
+      return;
+    }
+
+    if (slot.isBooked) {
+      res.status(400).json({ message: 'هذا الموعد محجوز مسبقاً' });
+      return;
+    }
+
     const appointment = await Appointment.create({
       doctor: doctorId,
       patient: patient._id,
+      familyMemberId,
+      familyMemberName,
+      familyMemberRelation,
       date: new Date(date),
       startTime,
       endTime,
       reason,
       amount: doctor.consultationFee,
       status: 'pending',
+      queueNumber: 0,
     });
 
-    const workingDay = doctor.workingHours.find(
-      (wd) => wd.day.toLowerCase() === new Date(date).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase()
-    );
+    const allToday = await Appointment.find({
+      doctor: doctorId,
+      date: new Date(date),
+      status: { $nin: ['cancelled', 'completed'] },
+    }).sort({ startTime: 1 });
 
-    if (workingDay) {
-      const slot = workingDay.slots.find(
-        (s) =>
-          s.date.toDateString() === new Date(date).toDateString() &&
-          s.startTime === startTime
-      );
-      if (slot) {
-        slot.isBooked = true;
-        await doctor.save();
-      }
+    for (let i = 0; i < allToday.length; i++) {
+      allToday[i].queueNumber = i + 1;
+      if (!allToday[i]._id.equals(appointment._id)) await allToday[i].save();
     }
+
+    appointment.queueNumber = allToday.findIndex((a) => a._id.equals(appointment._id)) + 1;
+    await appointment.save();
+
+    slot.isBooked = true;
+    doctor.markModified('workingHours');
+    await doctor.save();
 
     const patientUser = await (patient as any).populate('user');
     const doctorUser = await (doctor as any).populate('user');
 
     const formattedDate = formatArabicDate(new Date(date));
 
-    await Notification.create({
+    const notif1 = await Notification.create({
       user: doctor.user._id,
       title: 'طلب موعد جديد',
       message: `لديك طلب موعد جديد من ${(patientUser as any).user.name} في ${formattedDate}`,
       type: 'appointment',
       relatedId: appointment._id.toString(),
     });
+    emitNotification(doctor.user._id.toString(), notif1);
 
-    await Notification.create({
+    const notif2 = await Notification.create({
       user: req.user?.id,
       title: 'تم إرسال طلب الموعد',
       message: `تم إرسال طلب حجز موعد مع د. ${(doctorUser as any).user.name} بنجاح`,
       type: 'appointment',
       relatedId: appointment._id.toString(),
     });
+    emitNotification(req.user?.id!, notif2);
 
     res.status(201).json({ success: true, appointment });
   } catch (error) {
@@ -100,7 +136,7 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
 
     const appointment = await Appointment.findById(req.params.id)
       .populate({ path: 'doctor', populate: { path: 'user', select: 'name email' } })
-      .populate({ path: 'patient', populate: { path: 'user', select: 'name email' } });
+      .populate({ path: 'patient', populate: { path: 'user', select: 'name email phone' } });
 
     if (!appointment) {
       res.status(404).json({ message: 'الموعد غير موجود' });
@@ -141,6 +177,7 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
         );
         if (slot) {
           slot.isBooked = false;
+          doctor.markModified('workingHours');
           await doctor.save();
         }
       }
@@ -153,6 +190,15 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
         'تم إلغاء الموعد - Doctors Zone',
         appointmentCancelledEmail(patientUser.name, doctorUser.name, formattedDate, timeStr)
       );
+
+      const cancelNotif = await Notification.create({
+        user: doctorUser._id,
+        title: 'إلغاء موعد',
+        message: `تم إلغاء موعد ${formattedDate} بواسطة ${req.user?.role === 'doctor' ? 'الطبيب' : 'المريض'}`,
+        type: 'appointment',
+        relatedId: appointment._id.toString(),
+      });
+      emitNotification(doctorUser._id.toString(), cancelNotif);
     }
 
     if (status === 'confirmed') {
@@ -172,6 +218,31 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
       await doctor.save();
     }
 
+    if (status === 'cancelled' || status === 'completed') {
+      const remaining = await Appointment.find({
+        doctor: appointment.doctor,
+        date: appointment.date,
+        status: { $nin: ['cancelled', 'completed'] },
+        _id: { $ne: appointment._id },
+      }).sort({ startTime: 1 }).populate({ path: 'patient', populate: { path: 'user', select: '_id' } });
+
+      for (let i = 0; i < remaining.length; i++) {
+        remaining[i].queueNumber = i + 1;
+        await remaining[i].save();
+      }
+
+      for (const apt of remaining) {
+        const p = apt.patient as any;
+        if (p?.user?._id) {
+          getIO().to(p.user._id.toString()).emit('queueUpdated', {
+            appointmentId: apt._id.toString(),
+            queueNumber: apt.queueNumber,
+            status: apt.status,
+          });
+        }
+      }
+    }
+
     await appointment.save();
 
     const notificationTitle = status === 'confirmed' ? 'تم تأكيد الموعد' :
@@ -181,13 +252,14 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
       status === 'completed' ? `تم إكمال موعدك مع د. ${doctorUser.name}` :
         `تم إلغاء موعدك مع د. ${doctorUser.name}`;
 
-    await Notification.create({
+    const statusNotif = await Notification.create({
       user: patientUser._id,
       title: notificationTitle,
       message: notificationMessage,
       type: 'appointment',
       relatedId: appointment._id.toString(),
     });
+    emitNotification(patientUser._id.toString(), statusNotif);
 
     res.json({ success: true, appointment });
   } catch (error) {
@@ -234,7 +306,8 @@ export const getPatientAppointments = async (req: AuthRequest, res: Response, ne
 
 export const cancelAppointment = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const appointment = await Appointment.findById(req.params.id);
+    const appointment = await Appointment.findById(req.params.id)
+      .populate({ path: 'doctor', populate: { path: 'user', select: 'name' } });
     if (!appointment) {
       res.status(404).json({ message: 'الموعد غير موجود' });
       return;
@@ -244,6 +317,9 @@ export const cancelAppointment = async (req: AuthRequest, res: Response, next: N
       res.status(400).json({ message: 'لا يمكن إلغاء هذا الموعد' });
       return;
     }
+
+    const doctorUser = (appointment.doctor as any)?.user;
+    const patientUser = await User.findById(req.user?.id);
 
     appointment.status = 'cancelled';
     appointment.cancelledBy = req.user?.role;
@@ -261,12 +337,184 @@ export const cancelAppointment = async (req: AuthRequest, res: Response, next: N
         );
         if (slot) {
           slot.isBooked = false;
+          doctor.markModified('workingHours');
           await doctor.save();
         }
       }
     }
 
+    const remaining = await Appointment.find({
+      doctor: appointment.doctor,
+      date: appointment.date,
+      status: { $nin: ['cancelled', 'completed'] },
+      _id: { $ne: appointment._id },
+    }).sort({ startTime: 1 }).populate({ path: 'patient', populate: { path: 'user', select: '_id' } });
+
+    for (let i = 0; i < remaining.length; i++) {
+      remaining[i].queueNumber = i + 1;
+      await remaining[i].save();
+    }
+
+    for (const apt of remaining) {
+      const p = apt.patient as any;
+      if (p?.user?._id) {
+        getIO().to(p.user._id.toString()).emit('queueUpdated', {
+          appointmentId: apt._id.toString(),
+          queueNumber: apt.queueNumber,
+          status: apt.status,
+        });
+      }
+    }
+
+    if (doctorUser?._id) {
+      const cancelNotif = await Notification.create({
+        user: doctorUser._id,
+        title: 'إلغاء موعد من مريض',
+        message: `ألغى المريض ${patientUser?.name || ''} موعده ${formatArabicDate(new Date(appointment.date))}`,
+        type: 'appointment',
+        relatedId: appointment._id.toString(),
+      });
+      emitNotification(doctorUser._id.toString(), cancelNotif);
+    }
+
     res.json({ success: true, message: 'تم إلغاء الموعد بنجاح' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const addTreatment = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const doctor = await Doctor.findOne({ user: req.user?.id });
+    if (!doctor) {
+      res.status(403).json({ message: 'غير مصرح' });
+      return;
+    }
+
+    const appointment = await Appointment.findById(req.params.id)
+      .populate({ path: 'patient', populate: { path: 'user', select: 'name email phone' } });
+
+    if (!appointment) {
+      res.status(404).json({ message: 'الموعد غير موجود' });
+      return;
+    }
+
+    if (appointment.doctor.toString() !== doctor._id.toString()) {
+      res.status(403).json({ message: 'هذا الموعد ليس لك' });
+      return;
+    }
+
+    appointment.treatment = req.body.treatment;
+    appointment.status = req.body.markCompleted ? 'completed' : appointment.status;
+    await appointment.save();
+
+    const patientUser = (appointment.patient as any)?.user;
+    const doctorUser = await User.findById(req.user?.id).select('name');
+
+    const treatNotif = await Notification.create({
+      user: patientUser?._id,
+      title: 'وصفة طبية جديدة',
+      message: `قام د. ${doctorUser?.name || ''} بإضافة وصفة طبية لموعدك`,
+      type: 'appointment',
+      relatedId: appointment._id.toString(),
+    });
+    if (patientUser?._id) emitNotification(patientUser._id.toString(), treatNotif);
+
+    if (req.body.markCompleted) {
+      doctor.totalAppointments += 1;
+      await doctor.save();
+    }
+
+    res.json({ success: true, appointment });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getQueueInfo = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { doctorId } = req.params;
+    const patient = await Patient.findOne({ user: req.user?.id });
+    if (!patient) {
+      res.status(404).json({ message: 'المريض غير موجود' });
+      return;
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const todayAppointments = await Appointment.find({
+      doctor: doctorId,
+      date: { $gte: today, $lt: tomorrow },
+      status: { $nin: ['cancelled'] },
+    }).sort({ startTime: 1 });
+
+    const myAppointment = todayAppointments.find(
+      (a) => a.patient.toString() === patient._id.toString()
+    );
+
+    const completedCount = todayAppointments.filter((a) => a.status === 'completed').length;
+
+    const appointments = todayAppointments.map((a, i) => ({
+      id: a._id,
+      queueNumber: i + 1,
+      status: a.status,
+      startTime: a.startTime,
+    }));
+
+    res.json({
+      success: true,
+      queue: {
+        totalToday: todayAppointments.length,
+        completedSoFar: completedCount,
+        myPosition: myAppointment ? todayAppointments.indexOf(myAppointment) + 1 : null,
+        myQueueNumber: myAppointment ? todayAppointments.indexOf(myAppointment) + 1 : null,
+        appointments,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getPendingReviews = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const patient = await Patient.findOne({ user: req.user?.id });
+    if (!patient) {
+      res.status(404).json({ message: 'المريض غير موجود' });
+      return;
+    }
+
+    const completedAppointments = await Appointment.find({
+      patient: patient._id,
+      status: 'completed',
+    }).populate({
+      path: 'doctor',
+      populate: { path: 'user', select: 'name avatar' },
+    });
+
+    const Review = require('../models/Review').default;
+    const reviews = await Review.find({ patient: patient._id });
+
+    const unreviewed = completedAppointments.filter((a) => {
+      if (a.familyMemberName) {
+        return !reviews.some((r: any) =>
+          r.doctor.toString() === a.doctor._id.toString() &&
+          r.familyMemberName === a.familyMemberName
+        );
+      }
+      return !reviews.some((r: any) =>
+        r.doctor.toString() === a.doctor._id.toString() &&
+        !r.familyMemberName
+      );
+    });
+
+    res.json({
+      success: true,
+      pendingReviews: unreviewed.slice(0, 5),
+    });
   } catch (error) {
     next(error);
   }

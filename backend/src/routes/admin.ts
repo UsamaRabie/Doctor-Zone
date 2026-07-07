@@ -8,6 +8,8 @@ import {
   getAllReviews,
   getAllUsers,
   getAdminAnalytics,
+  getSystemSettings,
+  updateSystemSettings,
 } from '../controllers/adminController';
 import { protect, authorize } from '../middleware/auth';
 
@@ -21,5 +23,7 @@ router.get('/patients', protect, authorize('admin'), getPatients);
 router.get('/reviews', protect, authorize('admin'), getAllReviews);
 router.get('/users', protect, authorize('admin'), getAllUsers);
 router.get('/analytics', protect, authorize('admin'), getAdminAnalytics);
+router.get('/settings', protect, authorize('admin'), getSystemSettings);
+router.put('/settings', protect, authorize('admin'), updateSystemSettings);
 
 export default router;

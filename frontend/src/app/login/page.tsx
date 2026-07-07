@@ -57,17 +57,19 @@ export default function LoginPage() {
 
   const handleGoogleResponse = async (response: any) => {
     try {
-      await dispatch(googleAuth({ credential: response.credential, role })).unwrap();
+      const result = await dispatch(googleAuth({ credential: response.credential, role })).unwrap();
       toast.success('تم تسجيل الدخول بنجاح');
-      router.push('/dashboard');
+      if (result.user?.role === 'admin') router.push('/admin/dashboard');
+      else router.push('/dashboard');
     } catch (error: any) { toast.error(error || 'فشل تسجيل الدخول عبر Google'); }
   };
 
   const onSubmit = async (data: LoginFormData) => {
     try {
-      await dispatch(login(data)).unwrap();
+      const result = await dispatch(login(data)).unwrap();
       toast.success('تم تسجيل الدخول بنجاح');
-      router.push('/dashboard');
+      if (result.user?.role === 'admin') router.push('/admin/dashboard');
+      else router.push('/dashboard');
     } catch (error: any) { toast.error(error || 'فشل تسجيل الدخول'); }
   };
 

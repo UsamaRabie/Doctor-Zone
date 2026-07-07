@@ -42,7 +42,7 @@ export default function PatientsPage() {
                   {patient.bloodGroup && <p className="flex items-center gap-2"><Droplets className="h-4 w-4 text-red-500" />{patient.bloodGroup}</p>}
                   {patient.dateOfBirth && <p className="flex items-center gap-2"><CalendarIcon className="h-4 w-4" />{new Date(patient.dateOfBirth).toLocaleDateString('ar-SA')}</p>}
                 </div>
-                {patient.medicalHistory && <div className="mt-3 p-2 rounded-lg bg-muted text-xs"><span className="font-medium">ملاحظات: </span>{patient.medicalHistory}</div>}
+                {patient.medicalHistory && patient.medicalHistory.length > 0 && <div className="mt-3 p-2 rounded-lg bg-muted text-xs"><span className="font-medium">أحدث تشخيص: </span>{patient.medicalHistory[patient.medicalHistory.length - 1]?.diagnosis}</div>}
               </CardContent></Card>
             ))}
           </div>

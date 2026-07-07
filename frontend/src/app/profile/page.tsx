@@ -34,14 +34,10 @@ export default function ProfilePage() {
 
   const loadDoctorProfile = async () => {
     try {
-      const res = await doctorApi.getAppointments({ limit: '1' });
-      const doctorId = (res.data.appointments[0]?.doctor as any)?._id;
-      if (doctorId) {
-        const docRes = await doctorApi.getById(doctorId);
-        const doc = docRes.data.doctor;
-        setDoctor(doc);
-        setFormData((prev) => ({ ...prev, specialty: doc?.specialty || '', qualifications: doc?.qualifications?.join(', ') || '', certifications: doc?.certifications?.join(', ') || '', experience: doc?.experience || 0, bio: doc?.bio || '', clinicLocation: doc?.clinicLocation || '', consultationFee: doc?.consultationFee || 0 }));
-      }
+      const res = await doctorApi.getMyProfile();
+      const doc = res.data.doctor;
+      setDoctor(doc);
+      setFormData((prev) => ({ ...prev, specialty: doc?.specialty || '', qualifications: doc?.qualifications?.join(', ') || '', certifications: doc?.certifications?.join(', ') || '', experience: doc?.experience || 0, bio: doc?.bio || '', clinicLocation: doc?.clinicLocation || '', consultationFee: doc?.consultationFee || 0 }));
     } catch (error) { console.error(error); }
   };
 

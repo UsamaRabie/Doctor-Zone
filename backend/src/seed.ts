@@ -11,6 +11,7 @@ const doctors = [
     name: 'أحمد السيد',
     email: 'ahmed@doctor.com',
     specialty: 'قلب وأوعية دموية',
+    gender: 'male',
     qualifications: ['كلية الطب - جامعة القاهرة', 'بورد أمراض القلب'],
     experience: 15,
     bio: 'استشاري أمراض القلب والقسطرة التداخلية بمستشفى القصر العيني',
@@ -21,6 +22,7 @@ const doctors = [
     name: 'سارة محمد',
     email: 'sara@doctor.com',
     specialty: 'أطفال وحديثي الولادة',
+    gender: 'female',
     qualifications: ['كلية الطب - جامعة عين شمس', 'ماجستير طب الأطفال'],
     experience: 10,
     bio: 'استشاري طب الأطفال وحديثي الولادة بمستشفى الأطفال التخصصي',
@@ -31,6 +33,7 @@ const doctors = [
     name: 'محمد علي',
     email: 'mohamed@doctor.com',
     specialty: 'عظام ومفاصل',
+    gender: 'male',
     qualifications: ['كلية الطب - جامعة الإسكندرية', 'زمالة جراحة العظام'],
     experience: 12,
     bio: 'أخصائي جراحة العظام والمفاصل والمناظير',
@@ -41,6 +44,7 @@ const doctors = [
     name: 'نورة خالد',
     email: 'noura@doctor.com',
     specialty: 'نساء وتوليد',
+    gender: 'female',
     qualifications: ['كلية الطب - جامعة القاهرة', 'دكتوراه النساء والتوليد'],
     experience: 8,
     bio: 'استشاري أمراض النساء والتوليد والحقن المجهري',
@@ -51,6 +55,7 @@ const doctors = [
     name: 'خالد عبدالله',
     email: 'khaled@doctor.com',
     specialty: 'جلدية وتجميل',
+    gender: 'male',
     qualifications: ['كلية الطب - جامعة الزقازيق', 'زمالة الأمراض الجلدية'],
     experience: 14,
     bio: 'استشاري الأمراض الجلدية والتجميل والليزر',
@@ -61,6 +66,7 @@ const doctors = [
     name: 'فاطمة حسن',
     email: 'fatma@doctor.com',
     specialty: 'أنف وأذن وحنجرة',
+    gender: 'female',
     qualifications: ['كلية الطب - جامعة المنصورة', 'ماجستير الأنف والأذن والحنجرة'],
     experience: 9,
     bio: 'أخصائي أمراض الأنف والأذن والحنجرة وجراحات المناظير',
@@ -71,6 +77,7 @@ const doctors = [
     name: 'عمر عبدالرحمن',
     email: 'omar@doctor.com',
     specialty: 'باطنة',
+    gender: 'male',
     qualifications: ['كلية الطب - جامعة طنطا', 'بورد الباطنة العامة'],
     experience: 11,
     bio: 'استشاري الأمراض الباطنة والسكر والغدد الصماء',
@@ -81,6 +88,7 @@ const doctors = [
     name: 'لينا إبراهيم',
     email: 'lina@doctor.com',
     specialty: 'نفسية وعصبية',
+    gender: 'female',
     qualifications: ['كلية الطب - جامعة القاهرة', 'زمالة الطب النفسي'],
     experience: 7,
     bio: 'أخصائي الطب النفسي وعلاج الإدمان والاضطرابات العصبية',
@@ -91,6 +99,7 @@ const doctors = [
     name: 'يوسف كمال',
     email: 'youssef@doctor.com',
     specialty: 'مسالك بولية',
+    gender: 'male',
     qualifications: ['كلية الطب - جامعة الإسكندرية', 'زمالة جراحة المسالك البولية'],
     experience: 13,
     bio: 'استشاري جراحة المسالك البولية والعقم عند الرجال',
@@ -101,6 +110,7 @@ const doctors = [
     name: 'هدى عادل',
     email: 'hoda@doctor.com',
     specialty: 'عيون',
+    gender: 'female',
     qualifications: ['كلية الطب - جامعة عين شمس', 'بورد طب وجراحة العيون'],
     experience: 10,
     bio: 'استشاري طب وجراحة العيون والمياه البيضاء والزرقاء وتصحيح الإبصار بالليزر',
@@ -119,7 +129,8 @@ async function seed() {
     for (const doc of doctors) {
       const existingUser = await User.findOne({ email: doc.email });
       if (existingUser) {
-        console.log(`⚠️  الطبيب ${doc.name} موجود مسبقاً`);
+        await Doctor.updateOne({ user: existingUser._id }, { gender: doc.gender });
+        console.log(`✅ تم تحديث ${doc.name} - الجنس: ${doc.gender === 'female' ? 'أنثى' : 'ذكر'}`);
         continue;
       }
 
@@ -132,39 +143,18 @@ async function seed() {
         isActive: true,
       });
 
-      const dayIndexMap: Record<string, number> = { saturday: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3 };
-      const today = new Date();
-      const workingHours = dayNames.slice(0, 5).map((day) => {
-        const targetDay = dayIndexMap[day];
-        const slots: { date: Date; startTime: string; endTime: string; isBooked: boolean; isBlocked: boolean }[] = [];
-        for (let d = 0; d < 60; d++) {
-          const date = new Date(today);
-          date.setDate(date.getDate() + d);
-          if (date.getDay() === targetDay) {
-            for (let hour = 9; hour < 17; hour++) {
-              slots.push({
-                date: new Date(date),
-                startTime: `${String(hour).padStart(2, '0')}:00`,
-                endTime: `${String(hour + 1).padStart(2, '0')}:00`,
-                isBooked: false,
-                isBlocked: false,
-              });
-            }
-          }
-        }
-        return { day, isAvailable: true, startTime: '09:00', endTime: '17:00', slots };
-      });
-
       await Doctor.create({
         user: user._id,
         specialty: doc.specialty,
+        gender: (doc as any).gender || 'male',
         qualifications: doc.qualifications,
         certifications: [],
         experience: doc.experience,
         bio: doc.bio,
         clinicLocation: doc.clinicLocation,
         consultationFee: doc.consultationFee,
-        workingHours,
+        slotDuration: 30,
+        workingHours: [],
         isApproved: true,
         rating: 0,
         totalReviews: 0,
@@ -190,6 +180,12 @@ async function seed() {
         user: patientUser._id,
         gender: 'ذكر',
         allergies: ['بنسلين', 'مكسرات'],
+        chronicDiseases: [{ name: 'سكري من النوع الثاني', diagnosedDate: new Date('2022-03-15'), notes: 'يحتاج متابعة دورية', reminderInterval: 90 }],
+        familyMembers: [
+          { name: 'فاطمة أحمد', relation: 'wife', gender: 'female', dateOfBirth: new Date('1990-05-20'), allergies: [] },
+          { name: 'محمد عمر', relation: 'son', gender: 'male', dateOfBirth: new Date('2018-11-10'), allergies: ['ربو'] },
+          { name: 'نور عمر', relation: 'daughter', gender: 'female', dateOfBirth: new Date('2020-07-03'), allergies: [] },
+        ],
       });
 
       console.log('✅ تم إضافة المريض: عمر المستخدم');

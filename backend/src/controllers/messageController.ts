@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Message from '../models/Message';
 import Notification from '../models/Notification';
 import { AuthRequest } from '../types';
+import { emitNotification } from '../utils/socket';
 
 export const sendMessage = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -15,13 +16,14 @@ export const sendMessage = async (req: AuthRequest, res: Response, next: NextFun
       content,
     });
 
-    await Notification.create({
+    const msgNotif = await Notification.create({
       user: receiverId,
       title: 'رسالة جديدة',
       message: content.substring(0, 100),
       type: 'message',
       relatedId: message._id.toString(),
     });
+    emitNotification(receiverId, msgNotif);
 
     const populatedMessage = await Message.findById(message._id)
       .populate('sender', 'name avatar')

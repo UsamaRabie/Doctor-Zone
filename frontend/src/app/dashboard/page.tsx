@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppSelector } from '@/hooks/redux';
 import { appointmentApi, doctorApi } from '@/lib/api';
-import { formatArabicDate, formatPrice, translateStatus, getStatusColor } from '@/lib/utils';
+import { formatArabicDate, formatTime12h, formatPrice, translateStatus, getStatusColor } from '@/lib/utils';
 import { IAppointment, DoctorStats } from '@/types';
 import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -67,8 +67,14 @@ export default function DashboardPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard title="إجمالي المواعيد" value={stats?.totalAppointments || 0} icon={<Calendar className="h-6 w-6" />} className="border-r-4 border-blue-500" />
                 <StatCard title="المرضى" value={stats?.totalPatients || 0} icon={<Users className="h-6 w-6" />} className="border-r-4 border-green-500" />
-                <StatCard title="المواعيد القادمة" value={stats?.confirmedAppointments || 0} icon={<Clock className="h-6 w-6" />} className="border-r-4 border-yellow-500" />
+                <StatCard title="المواعيد اليوم" value={stats?.todayAppointments || 0} icon={<Clock className="h-6 w-6" />} className="border-r-4 border-yellow-500" />
                 <StatCard title="إجمالي الأرباح" value={formatPrice(stats?.totalRevenue || 0)} icon={<DollarSign className="h-6 w-6" />} className="border-r-4 border-purple-500" />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <StatCard title={`مرضى هذا الشهر (${stats?.thisMonth?.totalPatients || 0})`} value={stats?.thisMonth?.completed || 0} description={`${(stats?.thisMonth?.revenueGrowth || 0) >= 0 ? '+' : ''}${stats?.thisMonth?.revenueGrowth?.toFixed(1) || 0}% عن الشهر الماضي`} icon={<TrendingUp className="h-6 w-6" />} className="border-r-4 border-cyan-500" />
+                <StatCard title="مرضى جدد" value={stats?.thisMonth?.newPatients || 0} icon={<User className="h-6 w-6" />} className="border-r-4 border-emerald-500" />
+                <StatCard title="مرضى عائدون" value={stats?.thisMonth?.returningPatients || 0} icon={<Users className="h-6 w-6" />} className="border-r-4 border-orange-500" />
+                <StatCard title="أرباح هذا الشهر" value={formatPrice(stats?.thisMonth?.revenue || 0)} icon={<DollarSign className="h-6 w-6" />} className="border-r-4 border-pink-500" />
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card className="lg:col-span-2">
@@ -98,7 +104,7 @@ export default function DashboardPage() {
                           <div key={appt._id} className="flex items-center gap-3 p-3 rounded-lg border text-sm">
                             <div className="flex-1 min-w-0">
                               <p className="font-medium truncate">{patient?.user?.name || 'مريض'}</p>
-                              <p className="text-xs text-muted-foreground">{formatArabicDate(appt.date)} - {appt.startTime}</p>
+                              <p className="text-xs text-muted-foreground">{formatArabicDate(appt.date)} - {formatTime12h(appt.startTime)}</p>
                             </div>
                             <Badge className={getStatusColor(appt.status)}>{translateStatus(appt.status)}</Badge>
                           </div>
@@ -160,7 +166,7 @@ export default function DashboardPage() {
                           <p className="font-medium truncate">د. {doctor?.user?.name || 'غير محدد'}</p>
                           <p className="text-sm text-muted-foreground">{doctor?.specialty} - {doctor?.clinicLocation}</p>
                           <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                            <span>{formatArabicDate(appointment.date)}</span><span>•</span><span>{appointment.startTime}</span>
+                            <span>{formatArabicDate(appointment.date)}</span><span>•</span><span>{formatTime12h(appointment.startTime)}</span>
                           </div>
                         </div>
                         <Badge className={getStatusColor(appointment.status)}>{translateStatus(appointment.status)}</Badge>

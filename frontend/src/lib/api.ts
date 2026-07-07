@@ -49,21 +49,27 @@ export const authApi = {
 export const doctorApi = {
   getAll: (params?: Record<string, string | number>) =>
     api.get('/doctors', { params }),
+  smartSearch: (q: string) =>
+    api.get('/doctors/smart-search', { params: { q } }),
   getById: (id: string) => api.get(`/doctors/${id}`),
   getMyProfile: () => api.get('/doctors/me'),
+  toggleWorkingDay: (day: string) => api.put(`/doctors/working-hours/${day}/toggle`),
   updateProfile: (data: FormData) =>
     api.put('/doctors/profile', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
   getAppointments: (params?: Record<string, string | number>) =>
     api.get('/doctors/appointments/list', { params }),
   getStats: () => api.get('/doctors/stats/dashboard'),
-  addSlot: (data: { date: string; startTime: string; endTime: string }) =>
+  getWeeklyView: () => api.get('/doctors/weekly-view'),
+  addSlot: (data: { date: string; startTime: string; endTime: string; duration?: number }) =>
     api.post('/doctors/slots', data),
   deleteSlot: (day: string, slotId: string) =>
     api.delete(`/doctors/slots/${day}/${slotId}`),
+  saveWorkingDays: (data: { days: { day: string; startTime: string; endTime: string; isAvailable: boolean }[]; slotDuration: number }) =>
+    api.put('/doctors/working-days', data),
 };
 
 export const appointmentApi = {
-  book: (data: { doctorId: string; date: string; startTime: string; endTime: string; reason?: string }) =>
+  book: (data: { doctorId: string; date: string; startTime: string; endTime: string; reason?: string; familyMemberId?: string; familyMemberName?: string; familyMemberRelation?: string }) =>
     api.post('/appointments', data),
   getMyAppointments: (params?: Record<string, string | number>) =>
     api.get('/appointments/my-appointments', { params }),
@@ -71,6 +77,12 @@ export const appointmentApi = {
     api.put(`/appointments/${id}/status`, data),
   cancel: (id: string, reason?: string) =>
     api.put(`/appointments/${id}/cancel`, { reason }),
+  addTreatment: (id: string, data: { treatment: string; markCompleted?: boolean }) =>
+    api.put(`/appointments/${id}/treatment`, data),
+  getQueueInfo: (doctorId: string) =>
+    api.get(`/appointments/queue/${doctorId}`),
+  getPendingReviews: () =>
+    api.get('/appointments/pending-reviews'),
 };
 
 export const patientApi = {
@@ -79,6 +91,20 @@ export const patientApi = {
   toggleFavorite: (doctorId: string) =>
     api.post(`/patients/favorites/${doctorId}`),
   getFavorites: () => api.get('/patients/favorites'),
+  getFamilyMembers: () => api.get('/patients/family'),
+  addFamilyMember: (data: any) => api.post('/patients/family', data),
+  updateFamilyMember: (id: string, data: any) => api.put(`/patients/family/${id}`, data),
+  deleteFamilyMember: (id: string) => api.delete(`/patients/family/${id}`),
+  getMedicalHistory: (params?: string) => api.get(`/patients/medical-history${params || ''}`),
+  addMedicalHistory: (data: any) => api.post('/patients/medical-history', data),
+  getLabResults: (params?: string) => api.get(`/patients/lab-results${params || ''}`),
+  addLabResult: (data: any) => api.post('/patients/lab-results', data),
+  uploadLabFile: (data: FormData) => api.post('/patients/lab-results/upload', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  deleteLabResult: (id: string, params?: string) => api.delete(`/patients/lab-results/${id}${params || ''}`),
+  getChronicDiseases: (params?: string) => api.get(`/patients/chronic-diseases${params || ''}`),
+  addChronicDisease: (data: any) => api.post('/patients/chronic-diseases', data),
+  getPatientFullHistory: (patientId: string, params?: Record<string, string>) => api.get(`/patients/${patientId}/full-history`, { params }),
+  getMyTreatments: (params?: string) => api.get(`/patients/treatments${params || ''}`),
 };
 
 export const reviewApi = {
@@ -119,6 +145,8 @@ export const adminApi = {
   getAllUsers: (params?: Record<string, string | number>) =>
     api.get('/admin/users', { params }),
   getAnalytics: () => api.get('/admin/analytics'),
+  getSettings: () => api.get('/admin/settings'),
+  updateSettings: (data: any) => api.put('/admin/settings', data),
 };
 
 export default api;

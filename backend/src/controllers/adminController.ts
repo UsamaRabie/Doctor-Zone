@@ -4,7 +4,9 @@ import Doctor from '../models/Doctor';
 import Patient from '../models/Patient';
 import Appointment from '../models/Appointment';
 import Review from '../models/Review';
+import SystemSettings from '../models/SystemSettings';
 import { AuthRequest } from '../types';
+import { invalidateCache } from '../utils/whatsapp';
 
 export const getDashboardStats = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -257,6 +259,40 @@ export const getAdminAnalytics = async (req: AuthRequest, res: Response, next: N
       success: true,
       analytics: { appointmentStats, doctorStats, userStats },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getSystemSettings = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    let settings = await SystemSettings.findOne().sort({ updatedAt: -1 });
+    if (!settings) {
+      settings = await SystemSettings.create({ whatsappNumber: '201095673814' });
+    }
+    res.json({ success: true, settings });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateSystemSettings = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { whatsappNumber, whatsappBusinessId, whatsappToken } = req.body;
+    let settings = await SystemSettings.findOne().sort({ updatedAt: -1 });
+    if (!settings) {
+      settings = new SystemSettings();
+    }
+    if (whatsappNumber !== undefined) settings.whatsappNumber = whatsappNumber;
+    if (whatsappBusinessId !== undefined) settings.whatsappBusinessId = whatsappBusinessId;
+    if (whatsappToken !== undefined) settings.whatsappToken = whatsappToken;
+    settings.updatedBy = req.user?.id as any;
+    settings.updatedAt = new Date();
+    await settings.save();
+
+    invalidateCache();
+
+    res.json({ success: true, message: 'تم تحديث الإعدادات بنجاح', settings });
   } catch (error) {
     next(error);
   }

@@ -22,26 +22,39 @@ const sizeClasses = {
 };
 
 export function Modal({ isOpen, onClose, title, children, className, size = 'md' }: ModalProps) {
+  const [closing, setClosing] = React.useState(false);
+
   React.useEffect(() => {
     if (isOpen) {
+      setClosing(false);
       document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
     }
     return () => { document.body.style.overflow = 'unset'; };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  const handleClose = () => {
+    setClosing(true);
+    setTimeout(() => {
+      onClose();
+      setClosing(false);
+    }, 200);
+  };
+
+  if (!isOpen && !closing) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm animate-fade-in"
-        onClick={onClose}
+        className={cn(
+          'fixed inset-0 bg-black/50 backdrop-blur-sm',
+          closing ? 'animate-fade-out' : 'animate-fade-in'
+        )}
+        onClick={handleClose}
       />
       <div
         className={cn(
-          'relative w-full bg-background rounded-2xl shadow-2xl animate-scale-in max-h-[90vh] overflow-y-auto',
+          'relative w-full bg-background rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto',
+          closing ? 'animate-scale-out' : 'animate-scale-in',
           sizeClasses[size],
           className
         )}
@@ -50,8 +63,8 @@ export function Modal({ isOpen, onClose, title, children, className, size = 'md'
           <div className="flex items-center justify-between p-6 border-b">
             <h2 className="text-xl font-semibold">{title}</h2>
             <button
-              onClick={onClose}
-              className="p-2 rounded-lg hover:bg-muted transition-colors"
+              onClick={handleClose}
+              className="p-2 rounded-lg hover:bg-muted transition-colors hover:rotate-90 duration-200"
             >
               <X className="h-5 w-5" />
             </button>

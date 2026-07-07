@@ -5,10 +5,11 @@ import Patient from '../models/Patient';
 import Appointment from '../models/Appointment';
 import Notification from '../models/Notification';
 import { AuthRequest } from '../types';
+import { emitNotification } from '../utils/socket';
 
 export const createReview = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { doctorId, appointmentId, rating, comment } = req.body;
+    const { doctorId, appointmentId, rating, comment, familyMemberName, familyMemberRelation } = req.body;
 
     const patient = await Patient.findOne({ user: req.user?.id });
     if (!patient) {
@@ -16,9 +17,25 @@ export const createReview = async (req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
-    const existingReview = await Review.findOne({ patient: patient._id, doctor: doctorId });
+    const existingReview = await Review.findOne({
+      patient: patient._id,
+      doctor: doctorId,
+      ...(familyMemberName ? { familyMemberName } : { familyMemberName: { $exists: false } }),
+    });
     if (existingReview) {
-      res.status(400).json({ message: 'لقد قمت بتقييم هذا الطبيب مسبقاً' });
+      res.status(400).json({ message: familyMemberName ? `لقد قمت بتقييم هذا الطبيب عن ${familyMemberName} مسبقاً` : 'لقد قمت بتقييم هذا الطبيب مسبقاً' });
+      return;
+    }
+
+    const hasCompletedAppointment = await Appointment.findOne({
+      patient: patient._id,
+      doctor: doctorId,
+      status: 'completed',
+      ...(familyMemberName ? { familyMemberName } : { familyMemberName: { $exists: false } }),
+    });
+
+    if (!hasCompletedAppointment) {
+      res.status(400).json({ message: 'يجب حجز موعد وإتمام الكشف قبل تقييم الطبيب' });
       return;
     }
 
@@ -29,16 +46,13 @@ export const createReview = async (req: AuthRequest, res: Response, next: NextFu
       comment,
     };
 
+    if (familyMemberName) {
+      reviewData.familyMemberName = familyMemberName;
+      reviewData.familyMemberRelation = familyMemberRelation;
+    }
+
     if (appointmentId) {
-      const appointment = await Appointment.findOne({
-        _id: appointmentId,
-        patient: patient._id,
-        doctor: doctorId,
-        status: 'completed',
-      });
-      if (appointment) {
-        reviewData.appointment = appointmentId;
-      }
+      reviewData.appointment = appointmentId;
     }
 
     const review = await Review.create(reviewData);
@@ -53,13 +67,14 @@ export const createReview = async (req: AuthRequest, res: Response, next: NextFu
 
     const doctor = await Doctor.findById(doctorId);
     if (doctor) {
-      await Notification.create({
+      const reviewNotif = await Notification.create({
         user: doctor.user,
         title: 'تقييم جديد',
         message: `حصلت على تقييم ${rating} نجوم من مريض`,
         type: 'review',
         relatedId: review._id.toString(),
       });
+      emitNotification(doctor.user.toString(), reviewNotif);
     }
 
     res.status(201).json({ success: true, review });

@@ -14,17 +14,17 @@ export const formatArabicDate = (date: string | Date): string => {
   });
 };
 
-export const formatArabicTime = (time: string): string => {
-  const [hours, minutes] = time.split(':').map(Number);
-  const date = new Date();
-  date.setHours(hours, minutes);
-  return date.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+export const formatTime12h = (time: string): string => {
+  const [h, m] = time.split(':').map(Number);
+  const period = h >= 12 ? 'مساءً' : 'صباحاً';
+  const hour12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 };
 
 export const formatPrice = (price: number): string => {
-  return new Intl.NumberFormat('ar-EG', {
+  return new Intl.NumberFormat('ar-SA', {
     style: 'currency',
-    currency: 'EGP',
+    currency: 'SAR',
   }).format(price);
 };
 
@@ -58,6 +58,14 @@ export const translateStatus = (status: string): string => {
     cancelled: 'ملغي',
   };
   return statusMap[status] || status;
+};
+
+export const translateRelation = (relation?: string): string => {
+  const relationMap: Record<string, string> = {
+    wife: 'زوجة', husband: 'زوج', son: 'ابن', daughter: 'ابنة',
+    mother: 'أم', father: 'أب', sister: 'أخت', brother: 'أخ', other: 'آخر',
+  };
+  return relation ? relationMap[relation] || relation : '';
 };
 
 export const getStatusColor = (status: string): string => {

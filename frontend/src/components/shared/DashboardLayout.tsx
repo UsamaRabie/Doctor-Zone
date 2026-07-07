@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { Footer } from './Footer';
+import { ReviewPrompt } from './ReviewPrompt';
 import { useAppSelector } from '@/hooks/redux';
 
 interface DashboardLayoutProps {
@@ -54,6 +55,7 @@ export function DashboardLayout({ children, allowedRoles }: DashboardLayoutProps
         </main>
       </div>
       <Footer />
+      {user?.role === 'patient' && <ReviewPrompt />}
     </div>
   );
 }

@@ -36,6 +36,8 @@ export interface IDoctor {
   bio: string;
   clinicLocation: string;
   consultationFee: number;
+  slotDuration: number;
+  gender?: 'male' | 'female';
   workingHours: IWorkingDay[];
   isApproved: boolean;
   rating: number;
@@ -83,6 +85,11 @@ export interface IAppointment {
   status: AppointmentStatus;
   reason?: string;
   notes?: string;
+  treatment?: string;
+  queueNumber?: number;
+  familyMemberId?: string;
+  familyMemberName?: string;
+  familyMemberRelation?: string;
   isPaid: boolean;
   amount: number;
   cancelledBy?: string;
@@ -96,6 +103,8 @@ export interface IReview {
   doctor: IDoctor | string;
   patient: IPatient | string;
   appointment: IAppointment | string;
+  familyMemberName?: string;
+  familyMemberRelation?: string;
   rating: number;
   comment: string;
   doctorResponse?: string;
@@ -108,7 +117,7 @@ export interface INotification {
   user: IUser | string;
   title: string;
   message: string;
-  type: 'appointment' | 'reminder' | 'system' | 'message';
+  type: 'appointment' | 'reminder' | 'system' | 'message' | 'review';
   isRead: boolean;
   relatedId?: string;
   createdAt: string;
@@ -146,6 +155,15 @@ export interface DoctorStats {
   cancelledAppointments: number;
   totalPatients: number;
   totalRevenue: number;
+  todayAppointments: number;
+  thisMonth: {
+    completed: number;
+    revenue: number;
+    revenueGrowth: number;
+    newPatients: number;
+    returningPatients: number;
+    totalPatients: number;
+  };
   monthlyAppointments: {
     _id: number;
     count: number;

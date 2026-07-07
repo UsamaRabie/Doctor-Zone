@@ -2,7 +2,7 @@ import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 
-const storage = new CloudinaryStorage({
+const imageStorage = new CloudinaryStorage({
   cloudinary: cloudinary,
   params: async () => ({
     folder: 'doctors-zone',
@@ -11,8 +11,20 @@ const storage = new CloudinaryStorage({
   }),
 });
 
-const upload = multer({
-  storage,
+const fileStorage = new CloudinaryStorage({
+  cloudinary: cloudinary,
+  params: async (req, file) => {
+    const isRaw = file.mimetype.includes('word') || file.mimetype.includes('spreadsheet') || file.mimetype.includes('excel') || file.mimetype.includes('officedocument') || file.mimetype.includes('pdf');
+    return {
+      folder: 'doctors-zone/lab-results',
+      allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx'],
+      resource_type: isRaw ? 'raw' : 'image',
+    };
+  },
+});
+
+const uploadImage = multer({
+  storage: imageStorage,
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (file.mimetype.startsWith('image/')) {
@@ -23,5 +35,19 @@ const upload = multer({
   },
 });
 
-export const uploadSingleImage = upload.single('image');
-export const uploadMultipleImages = upload.array('images', 5);
+const uploadFile = multer({
+  storage: fileStorage,
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('صيغة الملف غير مدعومة. المدعوم: صور، PDF، Word، Excel'));
+    }
+  },
+});
+
+export const uploadSingleImage = uploadImage.single('image');
+export const uploadMultipleImages = uploadImage.array('images', 5);
+export const uploadLabFile = uploadFile.single('file');

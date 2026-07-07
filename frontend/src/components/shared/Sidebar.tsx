@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Calendar, Users, UserCircle, Star, MessageSquare,
-  Heart, Clock, DollarSign, FileText, Settings, Shield, Info,
+  Heart, Clock, DollarSign, FileText, Settings, Shield, Info, Activity, UsersRound, Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAppSelector, useAppDispatch } from '@/hooks/redux';
@@ -19,7 +19,10 @@ interface NavItem {
 const patientNav: NavItem[] = [
   { label: 'لوحة التحكم', href: '/dashboard', icon: <LayoutDashboard className="h-5 w-5" /> },
   { label: 'البحث عن أطباء', href: '/doctors', icon: <Users className="h-5 w-5" /> },
+  { label: 'البحث الذكي', href: '/smart-search', icon: <Sparkles className="h-5 w-5" /> },
   { label: 'مواعيدي', href: '/appointments', icon: <Calendar className="h-5 w-5" /> },
+  { label: 'أفراد العائلة', href: '/family', icon: <UsersRound className="h-5 w-5" /> },
+  { label: 'ملفي الطبي', href: '/medical', icon: <Activity className="h-5 w-5" /> },
   { label: 'الأطباء المفضلون', href: '/favorites', icon: <Heart className="h-5 w-5" /> },
   { label: 'الرسائل', href: '/messages', icon: <MessageSquare className="h-5 w-5" /> },
   { label: 'الملف الشخصي', href: '/profile', icon: <UserCircle className="h-5 w-5" /> },

@@ -1,10 +1,40 @@
 import { Response, NextFunction } from 'express';
-import { OAuth2Client } from 'google-auth-library';
+import bcrypt from 'bcryptjs';
 import User from '../models/User';
 import Patient from '../models/Patient';
 import Doctor from '../models/Doctor';
+import { OAuth2Client } from 'google-auth-library';
 import generateToken from '../utils/generateToken';
 import { AuthRequest } from '../types';
+
+function generateDefaultWorkingHours() {
+  const dayNames = ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday'];
+  const dayIndexMap: Record<string, number> = { saturday: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3 };
+  const today = new Date();
+  const duration = 30;
+  return dayNames.map((day) => {
+    const targetDay = dayIndexMap[day];
+    const slots: { date: Date; startTime: string; endTime: string; isBooked: boolean; isBlocked: boolean }[] = [];
+    for (let d = 0; d < 60; d++) {
+      const date = new Date(today);
+      date.setDate(date.getDate() + d);
+      if (date.getDay() === targetDay) {
+        for (let m = 9 * 60; m + duration <= 17 * 60; m += duration) {
+          const h = Math.floor(m / 60);
+          const min = m % 60;
+          slots.push({
+            date: new Date(date.getFullYear(), date.getMonth(), date.getDate()),
+            startTime: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`,
+            endTime: `${String(Math.floor((m + duration) / 60)).padStart(2, '0')}:${String((m + duration) % 60).padStart(2, '0')}`,
+            isBooked: false,
+            isBlocked: false,
+          });
+        }
+      }
+    }
+    return { day, isAvailable: true, startTime: '09:00', endTime: '17:00', slots };
+  });
+}
 
 const googleClient = new OAuth2Client(
   process.env.GOOGLE_CLIENT_ID,
@@ -26,7 +56,7 @@ export const register = async (req: AuthRequest, res: Response, next: NextFuncti
     if (role === 'patient') {
       await Patient.create({ user: user._id });
     } else if (role === 'doctor') {
-      await Doctor.create({ user: user._id });
+      await Doctor.create({ user: user._id, workingHours: generateDefaultWorkingHours() });
     }
 
     const token = generateToken(user._id.toString(), user.role);
@@ -65,6 +95,14 @@ export const login = async (req: AuthRequest, res: Response, next: NextFunction)
     if (!user.isActive) {
       res.status(403).json({ message: 'تم تعطيل الحساب. يرجى التواصل مع الإدارة' });
       return;
+    }
+
+    if (user.role === 'doctor') {
+      const doctor = await Doctor.findOne({ user: user._id });
+      if (!doctor || !doctor.isApproved) {
+        res.status(403).json({ message: 'حسابك قيد المراجعة من الإدارة. سيتم إعلامك عند الاعتماد' });
+        return;
+      }
     }
 
     const token = generateToken(user._id.toString(), user.role);
@@ -107,6 +145,13 @@ export const googleAuth = async (req: AuthRequest, res: Response, next: NextFunc
         res.status(403).json({ message: 'تم تعطيل الحساب. يرجى التواصل مع الإدارة' });
         return;
       }
+      if (user.role === 'doctor') {
+        const doctor = await Doctor.findOne({ user: user._id });
+        if (!doctor || !doctor.isApproved) {
+          res.status(403).json({ message: 'حسابك قيد المراجعة من الإدارة. سيتم إعلامك عند الاعتماد' });
+          return;
+        }
+      }
     } else {
       user = await User.create({
         name: payload.name || 'مستخدم جديد',
@@ -120,7 +165,7 @@ export const googleAuth = async (req: AuthRequest, res: Response, next: NextFunc
       if (user.role === 'patient') {
         await Patient.create({ user: user._id });
       } else if (user.role === 'doctor') {
-        await Doctor.create({ user: user._id });
+        await Doctor.create({ user: user._id, workingHours: generateDefaultWorkingHours() });
       }
     }
 

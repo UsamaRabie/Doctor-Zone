@@ -4,6 +4,8 @@ export interface IReviewDocument extends Document {
   doctor: mongoose.Types.ObjectId;
   patient: mongoose.Types.ObjectId;
   appointment: mongoose.Types.ObjectId;
+  familyMemberName?: string;
+  familyMemberRelation?: string;
   rating: number;
   comment: string;
   doctorResponse?: string;
@@ -27,6 +29,8 @@ const reviewSchema = new Schema<IReviewDocument>(
       type: Schema.Types.ObjectId,
       ref: 'Appointment',
     },
+    familyMemberName: { type: String },
+    familyMemberRelation: { type: String },
     rating: {
       type: Number,
       required: [true, 'التقييم مطلوب'],

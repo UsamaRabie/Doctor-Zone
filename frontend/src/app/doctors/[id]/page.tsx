@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { doctorApi, appointmentApi, patientApi, reviewApi } from '@/lib/api';
-import { formatArabicDate, formatPrice, getDayNameInArabic } from '@/lib/utils';
+import { formatArabicDate, formatTime12h, formatPrice, getDayNameInArabic, translateRelation } from '@/lib/utils';
 import { IDoctor, IReview } from '@/types';
 import toast from 'react-hot-toast';
 
@@ -29,6 +29,8 @@ export default function DoctorDetailPage() {
   const [selectedSlot, setSelectedSlot] = useState<{ start: string; end: string } | null>(null);
   const [reason, setReason] = useState('');
   const [bookingLoading, setBookingLoading] = useState(false);
+  const [familyMembers, setFamilyMembers] = useState<any[]>([]);
+  const [selectedMemberId, setSelectedMemberId] = useState('');
   const [showReview, setShowReview] = useState(false);
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewComment, setReviewComment] = useState('');
@@ -56,7 +58,7 @@ export default function DoctorDetailPage() {
     if (!doctor) return [];
     const dates: string[] = [];
     const today = new Date();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 7; i++) {
       const date = new Date(today); date.setDate(date.getDate() + i);
       const dayName = date.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
       const workingDay = doctor.workingHours.find((wd) => wd.day.toLowerCase() === dayName && wd.isAvailable);
@@ -91,11 +93,26 @@ export default function DoctorDetailPage() {
     finally { setReviewLoading(false); }
   };
 
+  const loadFamilyMembers = async () => {
+    try { const res = await patientApi.getFamilyMembers(); setFamilyMembers(res.data.familyMembers || []); }
+    catch (e) { console.error(e); }
+  };
+
   const handleBookAppointment = async () => {
     if (!selectedSlot || !selectedDate) { toast.error('يرجى اختيار تاريخ ووقت'); return; }
     setBookingLoading(true);
     try {
-      await appointmentApi.book({ doctorId: params.id as string, date: selectedDate, startTime: selectedSlot.start, endTime: selectedSlot.end, reason });
+      const member = selectedMemberId ? familyMembers.find((m: any) => m._id === selectedMemberId) : null;
+      await appointmentApi.book({
+        doctorId: params.id as string,
+        date: selectedDate,
+        startTime: selectedSlot.start,
+        endTime: selectedSlot.end,
+        reason,
+        familyMemberId: member?._id,
+        familyMemberName: member?.name,
+        familyMemberRelation: member?.relation,
+      });
       toast.success('تم حجز الموعد بنجاح');
       setShowBooking(false);
       router.push('/appointments');
@@ -119,10 +136,11 @@ export default function DoctorDetailPage() {
               <div className="flex-1">
                 <h1 className="text-3xl font-bold">د. {user?.name}</h1>
                 <p className="text-blue-100 text-lg">{doctor.specialty}</p>
-                <div className="flex items-center gap-4 mt-2 text-blue-100">
-                  <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />{doctor.rating.toFixed(1)}</span>
-                  <span>{doctor.totalReviews} تقييم</span><span>{doctor.experience} سنة خبرة</span>
-                </div>
+                  <div className="flex items-center gap-4 mt-2 text-blue-100">
+                    <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />{doctor.rating.toFixed(1)}</span>
+                    <span>{doctor.totalReviews} تقييم</span><span>{doctor.experience} سنة خبرة</span>
+                    <Badge variant="secondary" className="bg-white/20 text-white">{doctor.gender === 'male' ? 'ذكر' : 'أنثى'}</Badge>
+                  </div>
               </div>
               <div className="flex flex-col gap-2">
                 <Button variant="secondary" onClick={toggleFavorite}><Heart className={`h-4 w-4 ${isFavorite ? 'fill-red-500 text-red-500' : ''}`} /></Button>
@@ -143,8 +161,8 @@ export default function DoctorDetailPage() {
                 {doctor.certifications.length > 0 && (<div className="flex items-start gap-3"><Award className="h-5 w-5 text-primary mt-0.5" /><div><p className="text-sm text-muted-foreground">الشهادات</p><ul className="list-disc list-inside text-sm">{doctor.certifications.map((c, i) => <li key={i}>{c}</li>)}</ul></div></div>)}
               </div>
             </div>
-            <div><h3 className="font-semibold mb-3">أوقات العمل</h3><div className="grid grid-cols-2 md:grid-cols-4 gap-2">{doctor.workingHours.filter((wh) => wh.isAvailable).map((wh) => (<div key={wh.day} className="p-3 rounded-lg bg-muted text-center"><p className="text-sm font-medium">{getDayNameInArabic(wh.day)}</p><p className="text-xs text-muted-foreground">{wh.startTime} - {wh.endTime}</p></div>))}</div></div>
-            <Button className="w-full h-12 text-lg" onClick={() => setShowBooking(true)}>احجز موعد الآن</Button>
+            <div><h3 className="font-semibold mb-3">أوقات العمل</h3><div className="grid grid-cols-2 md:grid-cols-4 gap-2">{doctor.workingHours.filter((wh) => wh.isAvailable).map((wh) => (<div key={wh.day} className="p-3 rounded-lg bg-muted text-center"><p className="text-sm font-medium">{getDayNameInArabic(wh.day)}</p><p className="text-xs text-muted-foreground">{formatTime12h(wh.startTime)} - {formatTime12h(wh.endTime)}</p></div>))}</div></div>
+            <Button className="w-full h-12 text-lg" onClick={() => { setShowBooking(true); loadFamilyMembers(); }}>احجز موعد الآن</Button>
           </CardContent>
         </Card>
         <Card><CardHeader className="flex flex-row items-center justify-between">
@@ -157,11 +175,12 @@ export default function DoctorDetailPage() {
             <CardContent className="space-y-4">
               {reviews.map((review) => {
                 const patient = review.patient as any;
+                const reviewerName = review.familyMemberName || patient?.user?.name || 'مريض';
                 return (
                   <div key={review._id} className="p-4 rounded-xl border">
                     <div className="flex items-center gap-3 mb-2">
-                      <Avatar src={patient?.user?.avatar} alt={patient?.user?.name} fallback={(patient?.user?.name || 'م')[0]} size="sm" />
-                      <div><p className="font-medium text-sm">{patient?.user?.name || 'مريض'}</p>
+                      <Avatar src={patient?.user?.avatar} alt={reviewerName} fallback={reviewerName[0]} size="sm" />
+                      <div><p className="font-medium text-sm">{reviewerName}{review.familyMemberRelation ? ` (${translateRelation(review.familyMemberRelation)})` : ''}</p>
                         <div className="flex items-center gap-0.5">{[1, 2, 3, 4, 5].map((star) => (<Star key={star} className={`h-3.5 w-3.5 ${star <= review.rating ? 'text-yellow-500 fill-yellow-500' : 'text-gray-300'}`} />))}</div>
                       </div>
                     </div>
@@ -179,24 +198,40 @@ export default function DoctorDetailPage() {
       <Modal isOpen={showBooking} onClose={() => setShowBooking(false)} title="حجز موعد" size="lg">
         <div className="space-y-6">
           <div><p className="font-medium mb-2">اختر التاريخ</p>
-            <div className="grid grid-cols-5 gap-2 max-h-48 overflow-y-auto">
-              {availableDates.map((dateStr) => {
-                const date = new Date(dateStr);
-                return (
-                  <button key={dateStr} onClick={() => { setSelectedDate(dateStr); setSelectedSlot(null); }} className={`p-2 rounded-lg text-center text-sm transition-colors ${selectedDate === dateStr ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/70'}`}>
-                    <p className="text-xs">{date.toLocaleDateString('ar-SA', { weekday: 'short' })}</p>
-                    <p className="font-semibold">{date.getDate()}</p>
-                  </button>);
-              })}
-            </div>
+            {availableDates.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">لا توجد مواعيد متاحة حالياً. الطبيب لم يقم بإضافة مواعيد بعد.</p>
+            ) : (
+              <div className="grid grid-cols-5 gap-2 max-h-48 overflow-y-auto">
+                {availableDates.map((dateStr) => {
+                  const date = new Date(dateStr);
+                  return (
+                    <button key={dateStr} onClick={() => { setSelectedDate(dateStr); setSelectedSlot(null); }} className={`p-2 rounded-lg text-center text-sm transition-colors ${selectedDate === dateStr ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/70'}`}>
+                      <p className="text-xs">{date.toLocaleDateString('ar-SA', { weekday: 'short' })}</p>
+                      <p className="font-semibold">{date.getDate()}</p>
+                    </button>);
+                })}
+              </div>
+            )}
           </div>
           {selectedDate && (<div><p className="font-medium mb-2">اختر الوقت</p>
-            <div className="grid grid-cols-3 gap-2">
-              {getSlotsForDate(selectedDate).map((slot) => (
-                <button key={slot._id} onClick={() => setSelectedSlot({ start: slot.startTime, end: slot.endTime })} className={`p-3 rounded-lg text-center text-sm transition-colors ${selectedSlot?.start === slot.startTime ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/70'}`}>{slot.startTime}</button>
-              ))}
-            </div>
+            {getSlotsForDate(selectedDate).length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">لا توجد مواعيد متاحة في هذا التاريخ</p>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {getSlotsForDate(selectedDate).map((slot) => (
+                  <button key={slot._id} onClick={() => setSelectedSlot({ start: slot.startTime, end: slot.endTime })} className={`p-3 rounded-lg text-center text-sm transition-colors ${selectedSlot?.start === slot.startTime ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/70'}`}>{formatTime12h(slot.startTime)}</button>
+                ))}
+              </div>
+            )}
           </div>)}
+          {familyMembers.length > 0 && (
+            <div><label className="block text-sm font-medium mb-1.5">الحجز لصالح</label>
+              <select value={selectedMemberId} onChange={(e) => setSelectedMemberId(e.target.value)} className="w-full border rounded-lg px-3 py-2 bg-background">
+                <option value="">نفسي</option>
+                {familyMembers.map((m: any) => <option key={m._id} value={m._id}>{m.name}</option>)}
+              </select>
+            </div>
+          )}
           <div><label className="block text-sm font-medium mb-1.5">سبب الزيارة (اختياري)</label>
             <textarea className="w-full rounded-lg border border-input bg-background p-3 text-sm rtl-input min-h-[80px]" placeholder="اكتب سبب الزيارة..." value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>

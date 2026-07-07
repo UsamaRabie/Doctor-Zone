@@ -15,17 +15,20 @@ export interface IWorkingDay {
   startTime: string;
   endTime: string;
   slots: ITimeSlot[];
+  blockedSlots?: string[];
 }
 
 export interface IDoctorDocument extends Document {
   user: mongoose.Types.ObjectId;
   specialty: string;
+  gender: 'male' | 'female';
   qualifications: string[];
   certifications: string[];
   experience: number;
   bio: string;
   clinicLocation: string;
   consultationFee: number;
+  slotDuration: number;
   workingHours: IWorkingDay[];
   isApproved: boolean;
   rating: number;
@@ -51,6 +54,7 @@ const workingDaySchema = new Schema<IWorkingDay>({
   startTime: { type: String, default: '09:00' },
   endTime: { type: String, default: '17:00' },
   slots: [timeSlotSchema],
+  blockedSlots: { type: [String], default: [] },
 });
 
 const doctorSchema = new Schema<IDoctorDocument>(
@@ -63,14 +67,19 @@ const doctorSchema = new Schema<IDoctorDocument>(
     },
     specialty: {
       type: String,
-      required: [true, 'التخصص مطلوب'],
       trim: true,
+      default: '',
+    },
+    gender: {
+      type: String,
+      enum: ['male', 'female'],
+      default: 'male',
     },
     qualifications: [{ type: String, trim: true }],
     certifications: [{ type: String, trim: true }],
     experience: {
       type: Number,
-      required: [true, 'سنوات الخبرة مطلوبة'],
+      default: 0,
       min: [0, 'سنوات الخبرة يجب أن تكون 0 أو أكثر'],
     },
     bio: {
@@ -80,12 +89,18 @@ const doctorSchema = new Schema<IDoctorDocument>(
     },
     clinicLocation: {
       type: String,
-      required: [true, 'موقع العيادة مطلوب'],
+      default: '',
     },
     consultationFee: {
       type: Number,
-      required: [true, 'رسوم الاستشارة مطلوبة'],
+      default: 0,
       min: [0, 'رسوم الاستشارة يجب أن تكون 0 أو أكثر'],
+    },
+    slotDuration: {
+      type: Number,
+      default: 30,
+      min: [10, 'مدة الكشف يجب أن تكون 10 دقائق على الأقل'],
+      max: [120, 'مدة الكشف يجب أن لا تتجاوز 120 دقيقة'],
     },
     workingHours: [workingDaySchema],
     isApproved: {
@@ -105,6 +120,7 @@ const doctorSchema = new Schema<IDoctorDocument>(
   },
   {
     timestamps: true,
+    versionKey: false,
   }
 );
 

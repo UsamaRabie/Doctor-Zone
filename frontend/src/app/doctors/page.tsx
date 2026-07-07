@@ -21,12 +21,13 @@ export default function DoctorsPage() {
   const [search, setSearch] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [location, setLocation] = useState('');
+  const [gender, setGender] = useState('');
   const [sort, setSort] = useState('-rating');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
 
-  useEffect(() => { loadDoctors(); }, [page, sort, specialty, location]);
+  useEffect(() => { loadDoctors(); }, [page, sort, specialty, location, gender]);
 
   useEffect(() => {
     if (!search.trim()) { setPage(1); loadDoctors(); return; }
@@ -40,6 +41,7 @@ export default function DoctorsPage() {
       const params: Record<string, string | number> = { page, limit: 12, sort };
       if (specialty) params.specialty = specialty;
       if (location) params.location = location;
+      if (gender) params.gender = gender;
       if (search) params.search = search;
       const res = await doctorApi.getAll(params);
       setDoctors(res.data.doctors);
@@ -66,6 +68,7 @@ export default function DoctorsPage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <Select label="التخصص" options={specialties} placeholder="كل التخصصات" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
                 <Input label="الموقع" placeholder="المدينة أو المنطقة" value={location} onChange={(e) => setLocation(e.target.value)} />
+                <Select label="جنس الطبيب" options={[{ value: '', label: 'الكل' }, { value: 'male', label: 'ذكر' }, { value: 'female', label: 'أنثى' }]} value={gender} onChange={(e) => setGender(e.target.value)} />
                 <Select label="ترتيب حسب" options={[{ value: '-rating', label: 'التقييم' }, { value: '-experience', label: 'سنوات الخبرة' }, { value: 'consultationFee', label: 'أقل رسوم' }, { value: '-consultationFee', label: 'أعلى رسوم' }]} value={sort} onChange={(e) => setSort(e.target.value)} />
               </div>
             </CardContent>
@@ -90,9 +93,9 @@ export default function DoctorsPage() {
                 return (
                   <Link key={doctor._id} href={`/doctors/${doctor._id}`}>
                     <Card className="card-hover cursor-pointer h-full"><CardContent className="p-6">
-                      <div className="flex items-center gap-4 mb-4">
+                        <div className="flex items-center gap-4 mb-4">
                         <Avatar src={user?.avatar} alt={user?.name || 'طبيب'} fallback={(user?.name || 'ط')[0]} size="lg" />
-                        <div className="flex-1 min-w-0"><h3 className="font-semibold text-lg truncate">د. {user?.name}</h3><p className="text-sm text-primary">{doctor.specialty}</p></div>
+                        <div className="flex-1 min-w-0"><h3 className="font-semibold text-lg truncate">د. {user?.name}</h3><p className="text-sm text-primary">{doctor.specialty}</p><p className="text-xs text-muted-foreground">{doctor.gender === 'male' ? 'ذكر' : 'أنثى'}</p></div>
                       </div>
                       <div className="space-y-2 text-sm">
                         <div className="flex items-center gap-2 text-muted-foreground"><MapPin className="h-4 w-4" /><span className="truncate">{doctor.clinicLocation}</span></div>
