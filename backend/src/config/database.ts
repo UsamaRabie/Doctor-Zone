@@ -8,7 +8,7 @@ const connectDB = async (): Promise<void> => {
 
     // Drop the old unique index on `appointment` in reviews collection
     try {
-      await conn.connection.db.collection('reviews').dropIndex('appointment_1');
+      await conn.connection.db!.collection('reviews').dropIndex('appointment_1');
       console.log('Dropped old unique index on reviews.appointment');
     } catch {
       // Index may not exist; that's fine

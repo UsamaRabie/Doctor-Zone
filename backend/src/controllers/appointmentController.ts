@@ -12,6 +12,7 @@ import {
   appointmentConfirmationEmail,
   appointmentCancelledEmail,
 } from '../utils/emailTemplates';
+import { sendAppointmentBookedMessage, sendQueueUpdateMessage, sendTreatmentMessage, sendAppointmentCompletedMessage } from '../utils/telegramBot';
 
 export const bookAppointment = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -124,6 +125,20 @@ export const bookAppointment = async (req: AuthRequest, res: Response, next: Nex
     });
     emitNotification(req.user?.id!, notif2);
 
+    const tgChatId = (patientUser as any).user?.telegramChatId;
+    const doctorName = (doctorUser as any).user?.name || '';
+    const patientName = (patientUser as any).user?.name || '';
+
+    const userObj = (patientUser as any).user;
+    console.log(`[TG BOOK] patientUser.user keys: ${userObj ? Object.keys(userObj).join(', ') : 'NULL'}`);
+    console.log(`[TG BOOK] patientUser.user._id = ${userObj?._id}`);
+    console.log(`[TG BOOK] patientUser.user.telegramChatId = ${userObj?.telegramChatId}`);
+    console.log(`[TG BOOK] patientUser.user.name = ${userObj?.name}`);
+
+    if (tgChatId) {
+      sendAppointmentBookedMessage(tgChatId, appointment, doctorName, patientName);
+    }
+
     res.status(201).json({ success: true, appointment });
   } catch (error) {
     next(error);
@@ -136,7 +151,7 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
 
     const appointment = await Appointment.findById(req.params.id)
       .populate({ path: 'doctor', populate: { path: 'user', select: 'name email' } })
-      .populate({ path: 'patient', populate: { path: 'user', select: 'name email phone' } });
+      .populate({ path: 'patient', populate: { path: 'user', select: 'name email phone telegramChatId' } });
 
     if (!appointment) {
       res.status(404).json({ message: 'الموعد غير موجود' });
@@ -216,6 +231,10 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
       doctor.totalPatients = await Appointment.distinct('patient', { doctor: doctor._id }).then((p) => p.length);
       doctor.totalEarnings += appointment.amount;
       await doctor.save();
+
+      if (patientUser.telegramChatId) {
+        sendAppointmentCompletedMessage(patientUser.telegramChatId, doctorUser.name, new Date(appointment.date));
+      }
     }
 
     if (status === 'cancelled' || status === 'completed') {
@@ -239,6 +258,11 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
             queueNumber: apt.queueNumber,
             status: apt.status,
           });
+
+          const aptPatientUser = await User.findById(p.user._id);
+          if (aptPatientUser?.telegramChatId && apt.queueNumber) {
+            sendQueueUpdateMessage(aptPatientUser.telegramChatId, apt.queueNumber, doctorUser.name, new Date(appointment.date));
+          }
         }
       }
     }
@@ -363,6 +387,11 @@ export const cancelAppointment = async (req: AuthRequest, res: Response, next: N
           queueNumber: apt.queueNumber,
           status: apt.status,
         });
+
+        const aptPatientUser = await User.findById(p.user._id);
+        if (aptPatientUser?.telegramChatId && apt.queueNumber) {
+          sendQueueUpdateMessage(aptPatientUser.telegramChatId, apt.queueNumber, doctorUser.name, new Date(appointment.date));
+        }
       }
     }
 
@@ -392,7 +421,7 @@ export const addTreatment = async (req: AuthRequest, res: Response, next: NextFu
     }
 
     const appointment = await Appointment.findById(req.params.id)
-      .populate({ path: 'patient', populate: { path: 'user', select: 'name email phone' } });
+      .populate({ path: 'patient', populate: { path: 'user', select: 'name email phone telegramChatId' } });
 
     if (!appointment) {
       res.status(404).json({ message: 'الموعد غير موجود' });
@@ -419,6 +448,10 @@ export const addTreatment = async (req: AuthRequest, res: Response, next: NextFu
       relatedId: appointment._id.toString(),
     });
     if (patientUser?._id) emitNotification(patientUser._id.toString(), treatNotif);
+
+    if (patientUser?.telegramChatId && doctorUser) {
+      sendTreatmentMessage(patientUser.telegramChatId, doctorUser.name, new Date(appointment.date), req.body.treatment);
+    }
 
     if (req.body.markCompleted) {
       doctor.totalAppointments += 1;

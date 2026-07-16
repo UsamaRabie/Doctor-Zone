@@ -149,4 +149,11 @@ export const adminApi = {
   updateSettings: (data: any) => api.put('/admin/settings', data),
 };
 
+export const telegramApi = {
+  getStatus: () => api.get('/telegram/status'),
+  generateLink: () => api.post('/telegram/link'),
+  unlink: () => api.delete('/telegram/unlink'),
+  test: () => api.post('/telegram/test'),
+};
+
 export default api;
