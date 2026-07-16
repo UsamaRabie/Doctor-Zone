@@ -9,6 +9,9 @@ export interface IUserDocument extends Document {
   googleId?: string;
   avatar?: string;
   phone?: string;
+  telegramChatId?: number;
+  telegramUsername?: string;
+  telegramLinkedAt?: Date;
   isActive: boolean;
   isVerified: boolean;
   createdAt: Date;
@@ -54,6 +57,17 @@ const userSchema = new Schema<IUserDocument>(
     phone: {
       type: String,
       trim: true,
+    },
+    telegramChatId: {
+      type: Number,
+      unique: true,
+      sparse: true,
+    },
+    telegramUsername: {
+      type: String,
+    },
+    telegramLinkedAt: {
+      type: Date,
     },
     isActive: {
       type: Boolean,

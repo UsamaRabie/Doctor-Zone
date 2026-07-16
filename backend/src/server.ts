@@ -17,6 +17,8 @@ import notificationRoutes from './routes/notifications';
 import messageRoutes from './routes/messages';
 import adminRoutes from './routes/admin';
 import patientRoutes from './routes/patients';
+import telegramRoutes from './routes/telegram';
+import { initializeBot } from './utils/telegramBot';
 
 dotenv.config();
 
@@ -44,6 +46,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/patients', patientRoutes);
+app.use('/api/telegram', telegramRoutes);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'Doctors Zone API is running' });
@@ -89,6 +92,7 @@ const startServer = async () => {
   await connectDB();
   configureCloudinary();
   startReminderScheduler();
+  await initializeBot();
 
   server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);

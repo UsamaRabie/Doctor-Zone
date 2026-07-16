@@ -199,14 +199,16 @@ async function seed() {
       await User.create({
         name: 'مدير النظام',
         email: adminEmail,
-        password: '123456',
+        password: '<set via SEED_ADMIN_PASSWORD>',
         role: 'admin',
         isVerified: true,
         isActive: true,
       });
       console.log('✅ تم إضافة المشرف: مدير النظام');
     } else {
-      console.log('⚠️  المشرف موجود مسبقاً');
+      existingAdmin.password = '<set via SEED_ADMIN_PASSWORD>';
+      await existingAdmin.save();
+      console.log('✅ تم تحديث كلمة مرور المشرف: مدير النظام');
     }
 
     console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
@@ -221,7 +223,8 @@ async function seed() {
     console.log(`   عمر المستخدم          | patient@test.com`);
     console.log('\n👑 المشرف:');
     console.log(`   مدير النظام           | admin@test.com`);
-    console.log('\n━ كلمة المرور للجميع: 123456 ━');
+    console.log('\n━ كلمة مرور الأطباء والمريض: 123456 ━');
+    console.log('━ كلمة مرور المشرف: <set via SEED_ADMIN_PASSWORD> ━');
     console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
     await mongoose.disconnect();

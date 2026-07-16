@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Star } from 'lucide-react';
 import { appointmentApi, reviewApi } from '@/lib/api';
 import toast from 'react-hot-toast';
+import { useAppSelector } from '@/hooks/redux';
 
 export function ReviewPrompt() {
+  const { user } = useAppSelector((state) => state.auth);
   const [pendingReviews, setPendingReviews] = useState<any[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [current, setCurrent] = useState<any>(null);
@@ -16,6 +18,7 @@ export function ReviewPrompt() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (!user || user.role !== 'patient') return;
     appointmentApi.getPendingReviews().then((res) => {
       if (res.data.pendingReviews?.length > 0) {
         setPendingReviews(res.data.pendingReviews);
@@ -23,7 +26,7 @@ export function ReviewPrompt() {
         setTimeout(() => setShowModal(true), 2000);
       }
     }).catch(() => {});
-  }, []);
+  }, [user]);
 
   const submitReview = async () => {
     if (!rating) { toast.error('اختر تقييماً'); return; }

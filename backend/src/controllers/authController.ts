@@ -145,6 +145,11 @@ export const googleAuth = async (req: AuthRequest, res: Response, next: NextFunc
         res.status(403).json({ message: 'تم تعطيل الحساب. يرجى التواصل مع الإدارة' });
         return;
       }
+      if (role && user.role !== role) {
+        const roleLabel = role === 'doctor' ? 'طبيب' : 'مريض';
+        res.status(403).json({ message: `لا يوجد حساب ${roleLabel} لهذا البريد الإلكتروني. لديك حساب ${user.role === 'doctor' ? 'طبيب' : 'مريض'} بهذا البريد.` });
+        return;
+      }
       if (user.role === 'doctor') {
         const doctor = await Doctor.findOne({ user: user._id });
         if (!doctor || !doctor.isApproved) {

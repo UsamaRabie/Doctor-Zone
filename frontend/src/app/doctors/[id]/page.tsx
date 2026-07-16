@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { MapPin, Star, Clock, Award, GraduationCap, Heart, MessageSquare, DollarSign, Plus } from 'lucide-react';
+import { MapPin, Star, Clock, Award, GraduationCap, Heart, MessageSquare, DollarSign, Plus, Send } from 'lucide-react';
 import { useAppSelector } from '@/hooks/redux';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
-import { doctorApi, appointmentApi, patientApi, reviewApi } from '@/lib/api';
+import { doctorApi, appointmentApi, patientApi, reviewApi, telegramApi } from '@/lib/api';
 import { formatArabicDate, formatTime12h, formatPrice, getDayNameInArabic, translateRelation } from '@/lib/utils';
 import { IDoctor, IReview } from '@/types';
 import toast from 'react-hot-toast';
@@ -35,8 +35,18 @@ export default function DoctorDetailPage() {
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [showTelegramPrompt, setShowTelegramPrompt] = useState(false);
+  const [telegramLinked, setTelegramLinked] = useState(false);
+  const [tgConnecting, setTgConnecting] = useState(false);
 
-  useEffect(() => { if (params.id) loadDoctor(); }, [params.id]);
+  useEffect(() => { if (params.id) loadDoctor(); loadTelegramStatus(); }, [params.id]);
+
+  const loadTelegramStatus = async () => {
+    try {
+      const res = await telegramApi.getStatus();
+      setTelegramLinked(res.data.linked);
+    } catch (error) { console.error(error); }
+  };
 
   const loadDoctor = async () => {
     try {
@@ -98,6 +108,22 @@ export default function DoctorDetailPage() {
     catch (e) { console.error(e); }
   };
 
+  const handleConnectTelegram = async () => {
+    setTgConnecting(true);
+    try {
+      const res = await telegramApi.generateLink();
+      window.open(res.data.link, '_blank');
+      toast.success('تم فتح Telegram. اضغط "Start" لربط الحساب.');
+      setTimeout(() => {
+        loadTelegramStatus();
+      }, 5000);
+    } catch (error) {
+      toast.error('فشل إنشاء رابط الربط');
+    } finally {
+      setTgConnecting(false);
+    }
+  };
+
   const handleBookAppointment = async () => {
     if (!selectedSlot || !selectedDate) { toast.error('يرجى اختيار تاريخ ووقت'); return; }
     setBookingLoading(true);
@@ -115,7 +141,11 @@ export default function DoctorDetailPage() {
       });
       toast.success('تم حجز الموعد بنجاح');
       setShowBooking(false);
-      router.push('/appointments');
+      if (!telegramLinked) {
+        setShowTelegramPrompt(true);
+      } else {
+        router.push('/appointments');
+      }
     } catch (error: any) { console.error(error); }
     finally { setBookingLoading(false); }
   };
@@ -261,6 +291,34 @@ export default function DoctorDetailPage() {
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={() => setShowReview(false)}>إلغاء</Button>
             <Button className="flex-1" onClick={handleSubmitReview} loading={reviewLoading}>إرسال التقييم</Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal isOpen={showTelegramPrompt} onClose={() => { setShowTelegramPrompt(false); router.push('/appointments'); }} title="ربط حساب Telegram" size="md">
+        <div className="space-y-5">
+          <div className="flex items-center gap-3 p-4 rounded-xl bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800">
+            <Send className="h-8 w-8 text-blue-600 dark:text-blue-400 shrink-0" />
+            <div>
+              <p className="font-semibold text-blue-800 dark:text-blue-200">تابع مواعيدك عبر Telegram</p>
+              <p className="text-sm text-blue-600 dark:text-blue-400">احصل على إشعارات فورية وتابع دورك في الكشف</p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            <h4 className="font-medium">لماذا تربط حسابك بـ Telegram؟</h4>
+            <ul className="space-y-2 text-sm text-muted-foreground">
+              <li className="flex items-start gap-2"><span className="text-green-500 mt-0.5">✓</span>إشعارات فورية عند تأكيد أو إلغاء الموعد</li>
+              <li className="flex items-start gap-2"><span className="text-green-500 mt-0.5">✓</span>تتبع رقم دورك في الكشف مباشرة من Telegram</li>
+              <li className="flex items-start gap-2"><span className="text-green-500 mt-0.5">✓</span>تنبيهات عند تحديث دورك مع كل تعديل</li>
+              <li className="flex items-start gap-2"><span className="text-green-500 mt-0.5">✓</span>إشعار عند تسجيل الطبيب للعلاج والوصفة الطبية</li>
+              <li className="flex items-start gap-2"><span className="text-green-500 mt-0.5">✓</span>إلغاء الموعد مباشرة من Telegram بضغطة زر واحدة</li>
+            </ul>
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" className="flex-1" onClick={() => { setShowTelegramPrompt(false); router.push('/appointments'); }}>لاحقاً</Button>
+            <Button className="flex-1 gap-2" onClick={handleConnectTelegram} loading={tgConnecting}>
+              <Send className="h-4 w-4" />
+              ربط الآن
+            </Button>
           </div>
         </div>
       </Modal>

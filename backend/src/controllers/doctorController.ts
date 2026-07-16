@@ -234,13 +234,14 @@ export const updateDoctorProfile = async (req: AuthRequest, res: Response, next:
     ];
 
     let slotDurationChanged = false;
+    const doc = doctor;
     updateFields.forEach((field) => {
       if (req.body[field] !== undefined) {
         if (field === 'slotDuration') {
           const newVal = Number(req.body[field]);
-          if (newVal !== doctor.slotDuration) slotDurationChanged = true;
+          if (newVal !== doc.slotDuration) slotDurationChanged = true;
         }
-        (doctor as any)[field] = req.body[field];
+        (doc as any)[field] = req.body[field];
       }
     });
 

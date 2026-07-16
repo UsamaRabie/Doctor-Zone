@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'react-hot-toast';
 import { store } from '@/store';
+import { ReviewPrompt } from './ReviewPrompt';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -20,6 +21,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             },
           }}
         />
+        <ReviewPrompt />
       </ThemeProvider>
     </Provider>
   );
