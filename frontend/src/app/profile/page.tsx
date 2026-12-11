@@ -64,9 +64,7 @@ export default function ProfilePage() {
       window.open(res.data.link, '_blank');
       toast.success('تم فتح Telegram. اضغط "Start" لربط الحساب.');
       setTimeout(() => loadTelegramStatus(), 5000);
-    } catch (error) {
-      toast.error('فشل إنشاء رابط الربط');
-    } finally {
+    } catch (error) { console.error(error); } finally {
       setTgLoading(false);
     }
   };
@@ -77,9 +75,7 @@ export default function ProfilePage() {
       await telegramApi.unlink();
       setTgStatus({ linked: false, username: null, linkedAt: null });
       toast.success('تم إلغاء الربط بنجاح');
-    } catch (error) {
-      toast.error('فشل إلغاء الربط');
-    } finally {
+    } catch (error) { console.error(error); } finally {
       setTgLoadingUnlink(false);
     }
   };
@@ -89,9 +85,7 @@ export default function ProfilePage() {
     try {
       await telegramApi.test();
       toast.success('تم إرسال رسالة الاختبار. تحقق من Telegram.');
-    } catch (error) {
-      toast.error('فشل إرسال رسالة الاختبار');
-    } finally {
+    } catch (error) { console.error(error); } finally {
       setTgTestLoading(false);
     }
   };
@@ -125,6 +119,8 @@ export default function ProfilePage() {
   };
 
   const isDoctor = user?.role === 'doctor';
+  const isPatient = user?.role === 'patient';
+  const roleLabel: Record<string, string> = { patient: 'مريض', doctor: 'طبيب', assistant: 'مساعد', admin: 'مدير النظام' };
 
   return (
     <DashboardLayout>
@@ -140,16 +136,16 @@ export default function ProfilePage() {
                     <input type="file" className="hidden" accept="image/*" onChange={(e) => setAvatarFile(e.target.files?.[0] || null)} /><User className="h-3.5 w-3.5" />
                   </label>
                 </div>
-                <div><p className="font-semibold text-lg">{user?.name}</p><p className="text-sm text-muted-foreground">{user?.email}</p><p className="text-sm text-muted-foreground capitalize">{user?.role === 'patient' ? 'مريض' : 'طبيب'}</p></div>
+                <div><p className="font-semibold text-lg">{user?.name}</p><p className="text-sm text-muted-foreground">{user?.email}</p><p className="text-sm text-muted-foreground">{roleLabel[user?.role || ''] || ''}</p></div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Input label="الاسم الكامل" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
                 <Input label="البريد الإلكتروني" value={formData.email} disabled />
                 <Input label="رقم الهاتف" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="05xxxxxxxx" />
-                {!isDoctor && (<><Input label="تاريخ الميلاد" type="date" value={formData.dateOfBirth} onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })} /><Select label="الجنس" options={[{ value: 'ذكر', label: 'ذكر' }, { value: 'أنثى', label: 'أنثى' }]} placeholder="اختر" value={formData.gender} onChange={(e) => setFormData({ ...formData, gender: e.target.value })} /><Select label="فصيلة الدم" options={bloodGroups.map((bg) => ({ value: bg, label: bg }))} placeholder="اختر" value={formData.bloodGroup} onChange={(e) => setFormData({ ...formData, bloodGroup: e.target.value })} /></>)}
+                {isPatient && (<><Input label="تاريخ الميلاد" type="date" value={formData.dateOfBirth} onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })} /><Select label="الجنس" options={[{ value: 'ذكر', label: 'ذكر' }, { value: 'أنثى', label: 'أنثى' }]} placeholder="اختر" value={formData.gender} onChange={(e) => setFormData({ ...formData, gender: e.target.value })} /><Select label="فصيلة الدم" options={bloodGroups.map((bg) => ({ value: bg, label: bg }))} placeholder="اختر" value={formData.bloodGroup} onChange={(e) => setFormData({ ...formData, bloodGroup: e.target.value })} /></>)}
                 {isDoctor && (<><Select label="التخصص" options={specialties} placeholder="اختر التخصص" value={formData.specialty} onChange={(e) => setFormData({ ...formData, specialty: e.target.value })} /><Input label="سنوات الخبرة" type="number" value={formData.experience} onChange={(e) => setFormData({ ...formData, experience: Number(e.target.value) })} /><Input label="رسوم الاستشارة" type="number" value={formData.consultationFee} onChange={(e) => setFormData({ ...formData, consultationFee: Number(e.target.value) })} /><Input label="موقع العيادة" value={formData.clinicLocation} onChange={(e) => setFormData({ ...formData, clinicLocation: e.target.value })} /></>)}
               </div>
-              {!isDoctor && (<><Input label="الحساسية (افصل بينها بفاصلة)" value={formData.allergies} onChange={(e) => setFormData({ ...formData, allergies: e.target.value })} placeholder="حساسية البنسلين، حساسية الصويا" /><div><label className="block text-sm font-medium mb-1.5">التاريخ المرضي</label><textarea className="w-full rounded-lg border border-input bg-background p-3 text-sm rtl-input min-h-[100px]" placeholder="اكتب تاريخك المرضي..." value={formData.medicalHistory} onChange={(e) => setFormData({ ...formData, medicalHistory: e.target.value })} /></div></>)}
+              {isPatient && (<><Input label="الحساسية (افصل بينها بفاصلة)" value={formData.allergies} onChange={(e) => setFormData({ ...formData, allergies: e.target.value })} placeholder="حساسية البنسلين، حساسية الصويا" /><div><label className="block text-sm font-medium mb-1.5">التاريخ المرضي</label><textarea className="w-full rounded-lg border border-input bg-background p-3 text-sm rtl-input min-h-[100px]" placeholder="اكتب تاريخك المرضي..." value={formData.medicalHistory} onChange={(e) => setFormData({ ...formData, medicalHistory: e.target.value })} /></div></>)}
               {isDoctor && (<><Input label="المؤهلات (افصل بينها بفاصلة)" value={formData.qualifications} onChange={(e) => setFormData({ ...formData, qualifications: e.target.value })} placeholder="بكالوريوس طب، ماجستير جراحة" /><Input label="الشهادات (افصل بينها بفاصلة)" value={formData.certifications} onChange={(e) => setFormData({ ...formData, certifications: e.target.value })} placeholder="البورد الأمريكي، الزمالة السعودية" /><div><label className="block text-sm font-medium mb-1.5">السيرة الذاتية</label><textarea className="w-full rounded-lg border border-input bg-background p-3 text-sm rtl-input min-h-[120px]" placeholder="اكتب سيرتك الذاتية..." value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} /></div></>)}
               <Button type="submit" className="w-full" loading={loading}>حفظ التغييرات</Button>
             </form>
@@ -171,7 +167,7 @@ export default function ProfilePage() {
                   <div className="flex-1">
                     <p className="text-sm font-medium text-green-800 dark:text-green-200">حسابك مرتبط بـ Telegram</p>
                     <p className="text-xs text-green-600 dark:text-green-400">
-                      @{tgStatus.username} • تم الربط: {tgStatus.linkedAt ? new Date(tgStatus.linkedAt).toLocaleDateString('ar-SA') : '—'}
+                      @{tgStatus.username} • تم الربط: {tgStatus.linkedAt ? new Date(tgStatus.linkedAt).toLocaleDateString('ar-EG') : '—'}
                     </p>
                   </div>
                 </div>

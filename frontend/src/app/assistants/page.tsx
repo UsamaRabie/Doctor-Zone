@@ -78,9 +78,7 @@ export default function AssistantsPage() {
       }
       setShowModal(false);
       load();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'حدث خطأ');
-    } finally {
+    } catch (error) { console.error(error); } finally {
       setSaving(false);
     }
   };
@@ -90,9 +88,7 @@ export default function AssistantsPage() {
       await doctorApi.updateAssistant(assistant._id, { isActive: !assistant.isActive });
       toast.success(assistant.isActive ? 'تم إيقاف المساعد' : 'تم تفعيل المساعد');
       load();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'حدث خطأ');
-    }
+    } catch (error) { console.error(error); }
   };
 
   const remove = async (assistant: Assistant) => {
@@ -101,9 +97,7 @@ export default function AssistantsPage() {
       await doctorApi.deleteAssistant(assistant._id);
       toast.success('تم حذف المساعد');
       load();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'حدث خطأ');
-    }
+    } catch (error) { console.error(error); }
   };
 
   return (

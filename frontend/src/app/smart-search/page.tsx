@@ -42,7 +42,7 @@ export default function SmartSearchPage() {
   };
 
   return (
-    <DashboardLayout allowedRoles={['patient']}>
+    <DashboardLayout allowedRoles={['patient']} publicAccess>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-3">

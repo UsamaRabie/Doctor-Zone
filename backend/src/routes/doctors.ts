@@ -5,8 +5,10 @@ import {
   getMyDoctorProfile,
   updateDoctorProfile,
   getDoctorAppointments,
+  getDoctorPatients,
   getDoctorWeeklyView,
   getDoctorStats,
+  getPublicStats,
   updateSlot,
   addTimeSlots,
   deleteTimeSlot,
@@ -29,6 +31,7 @@ const router = Router();
 
 router.get('/', getDoctors);
 router.get('/smart-search', smartSearch);
+router.get('/public-stats', getPublicStats);
 
 // An assistant works on the doctor's appointments, so the two read the same
 // endpoints. Anything that changes the practice itself (profile, schedule,
@@ -36,6 +39,7 @@ router.get('/smart-search', smartSearch);
 router.get('/me', protect, authorize('doctor'), getMyDoctorProfile);
 router.get('/weekly-view', protect, authorize('doctor', 'assistant'), getDoctorWeeklyView);
 router.get('/appointments/list', protect, authorize('doctor', 'assistant'), getDoctorAppointments);
+router.get('/patients', protect, authorize('doctor'), getDoctorPatients);
 router.get('/stats/dashboard', protect, authorize('doctor'), getDoctorStats);
 
 // Assistants are created and managed by their own doctor.

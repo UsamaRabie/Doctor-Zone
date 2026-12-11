@@ -57,6 +57,7 @@ export function Header() {
       case 'doctor': return '/dashboard';
       case 'patient': return '/dashboard';
       case 'admin': return '/admin/dashboard';
+      case 'assistant': return '/appointments';
       default: return '/login';
     }
   };

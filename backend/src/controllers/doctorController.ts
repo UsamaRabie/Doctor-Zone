@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Doctor from '../models/Doctor';
 import User from '../models/User';
 import Appointment from '../models/Appointment';
+import Patient from '../models/Patient';
 import Review from '../models/Review';
 import { AuthRequest } from '../types';
 import { analyzeSymptomsWithAI, getLocalSpecialties, SPECIALTY_SYNONYMS } from '../utils/gemini';
@@ -211,6 +212,101 @@ export const updateDoctorProfile = async (req: AuthRequest, res: Response, next:
     doctor = await Doctor.findById(doctor._id).populate('user', 'name email avatar');
 
     res.json({ success: true, doctor });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * The doctor's own patient list: everyone they have an appointment with, not
+ * only the visits already completed, so a new booking shows up as soon as it is
+ * accepted.
+ */
+export const getDoctorPatients = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const doctor = await Doctor.findOne({ user: req.user?.id });
+    if (!doctor) {
+      res.status(404).json({ message: 'الطبيب غير موجود' });
+      return;
+    }
+
+    const appointments = await Appointment.find({ doctor: doctor._id, status: { $ne: 'cancelled' } })
+      .select('patient date status familyMemberName')
+      .lean();
+
+    const now = Date.now();
+    const byPatient = new Map<string, { patient: any; appointmentCount: number; lastVisit: Date | null; nextVisit: Date | null; hasConfirmed: boolean }>();
+    for (const appointment of appointments as any[]) {
+      const key = String(appointment.patient);
+      const entry = byPatient.get(key) || { patient: appointment.patient, appointmentCount: 0, lastVisit: null, nextVisit: null, hasConfirmed: false };
+      entry.appointmentCount += 1;
+      // The patient file opens only for a confirmed or completed visit, so the
+      // list says which patients have one instead of linking to a dead end.
+      if (appointment.status === 'confirmed' || appointment.status === 'completed') entry.hasConfirmed = true;
+      const when = new Date(appointment.date).getTime();
+      if (when <= now) {
+        if (!entry.lastVisit || when > new Date(entry.lastVisit).getTime()) entry.lastVisit = appointment.date;
+      } else if (appointment.status === 'pending' || appointment.status === 'confirmed') {
+        if (!entry.nextVisit || when < new Date(entry.nextVisit).getTime()) entry.nextVisit = appointment.date;
+      }
+      byPatient.set(key, entry);
+    }
+
+    const patients = await Patient.find({ _id: { $in: [...byPatient.keys()] } })
+      .populate('user', 'name email avatar phone');
+
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const rows = patients
+      .map((patient: any) => {
+        const entry = byPatient.get(patient._id.toString());
+        return {
+          _id: patient._id,
+          user: patient.user,
+          gender: patient.gender,
+          dateOfBirth: patient.dateOfBirth,
+          bloodGroup: patient.bloodGroup,
+          appointmentCount: entry?.appointmentCount || 0,
+          lastVisit: entry?.lastVisit || null,
+          nextVisit: entry?.nextVisit || null,
+          hasConfirmed: entry?.hasConfirmed || false,
+        };
+      })
+      .filter((row: any) => {
+        if (!search) return true;
+        const haystack = `${row.user?.name || ''} ${row.user?.email || ''} ${row.user?.phone || ''}`.toLowerCase();
+        return haystack.includes(search);
+      })
+      .sort((a: any, b: any) => {
+        const aTime = new Date(a.nextVisit || a.lastVisit || 0).getTime();
+        const bTime = new Date(b.nextVisit || b.lastVisit || 0).getTime();
+        return bTime - aTime;
+      });
+
+    res.json({ success: true, patients: rows });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Public numbers for the landing page, counted from the data itself. */
+export const getPublicStats = async (_req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const [doctors, specialties, appointments, patients] = await Promise.all([
+      Doctor.countDocuments({ isApproved: true }),
+      Doctor.distinct('specialty', { isApproved: true, specialty: { $nin: ['', null] } }),
+      Appointment.countDocuments({}),
+      Patient.countDocuments({}),
+    ]);
+
+    res.json({
+      success: true,
+      stats: {
+        doctors,
+        specialties: specialties.length,
+        appointments,
+        patients,
+      },
+    });
   } catch (error) {
     next(error);
   }

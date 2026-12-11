@@ -6,7 +6,9 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export const formatArabicDate = (date: string | Date): string => {
-  return new Date(date).toLocaleDateString('ar-SA', {
+  // ar-EG is the Egyptian Arabic locale and gives Gregorian dates; ar-SA
+  // defaults to the Hijri calendar.
+  return new Date(date).toLocaleDateString('ar-EG', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -22,10 +24,13 @@ export const formatTime12h = (time: string): string => {
 };
 
 export const formatPrice = (price: number): string => {
-  return new Intl.NumberFormat('ar-SA', {
+  // The clinic bills in Egyptian pounds, so the amount is formatted in Egyptian
+  // Arabic with the EGP currency, not riyals.
+  return new Intl.NumberFormat('ar-EG', {
     style: 'currency',
-    currency: 'SAR',
-  }).format(price);
+    currency: 'EGP',
+    maximumFractionDigits: 0,
+  }).format(Number(price) || 0);
 };
 
 export const getInitials = (name: string): string => {

@@ -6,9 +6,11 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const publicPaths = ['/login', '/register', '/forgot-password'];
-  const alwaysPublicPaths = ['/', '/about'];
+  // Browsing doctors and the symptom search are open to visitors: the API
+  // behind them is public too, and the README advertises them that way.
+  const alwaysPublicPaths = ['/', '/about', '/doctors', '/smart-search'];
   const isPublic = publicPaths.some(path => pathname.startsWith(path));
-  const isAlwaysPublic = alwaysPublicPaths.some(path => pathname === path);
+  const isAlwaysPublic = alwaysPublicPaths.some(path => pathname === path || pathname.startsWith(path + '/'));
   const isStaticAsset = pathname.startsWith('/_next') || pathname.startsWith('/images') || pathname === '/favicon.ico';
 
   if (isStaticAsset) {

@@ -70,7 +70,7 @@ export default function AdminUsersPage() {
                     <Badge variant="outline">{u.role === 'patient' ? 'مريض' : u.role === 'doctor' ? 'طبيب' : 'مشرف'}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">{u.email}</p>
-                  <p className="text-xs text-muted-foreground">تاريخ التسجيل: {new Date(u.createdAt).toLocaleDateString('ar-SA')}</p>
+                  <p className="text-xs text-muted-foreground">تاريخ التسجيل: {new Date(u.createdAt).toLocaleDateString('ar-EG')}</p>
                 </div>
                 {u.role !== 'admin' && (
                   <Button size="sm" variant={u.isActive ? 'destructive' : 'outline'} onClick={() => toggleStatus(u._id)}>

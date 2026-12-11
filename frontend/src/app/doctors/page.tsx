@@ -51,7 +51,7 @@ export default function DoctorsPage() {
   };
 
   return (
-    <DashboardLayout allowedRoles={['patient']}>
+    <DashboardLayout allowedRoles={['patient']} publicAccess>
       <div className="space-y-6">
         <div><h1 className="text-3xl font-bold">البحث عن أطباء</h1><p className="text-muted-foreground mt-1">ابحث عن الطبيب المناسب لك</p></div>
         <div className="flex flex-col md:flex-row gap-3">

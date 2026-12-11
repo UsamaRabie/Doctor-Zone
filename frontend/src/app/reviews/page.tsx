@@ -56,7 +56,7 @@ export default function DoctorReviewsPage() {
                         <div className="flex items-center gap-0.5">{[1, 2, 3, 4, 5].map((star) => (<Star key={star} className={`h-3.5 w-3.5 ${star <= review.rating ? 'text-yellow-500 fill-yellow-500' : 'text-gray-300'}`} />))}</div>
                       </div>
                       <p className="text-sm text-muted-foreground mt-2">{review.comment}</p>
-                      <p className="text-xs text-muted-foreground mt-2">{new Date(review.createdAt).toLocaleDateString('ar-SA')}</p>
+                      <p className="text-xs text-muted-foreground mt-2">{new Date(review.createdAt).toLocaleDateString('ar-EG')}</p>
                     </div>
                   </div>
                 </CardContent></Card>

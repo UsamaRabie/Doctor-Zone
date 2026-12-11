@@ -32,6 +32,10 @@ export default function DashboardPage() {
     loadDashboard();
   }, [user]);
 
+  // Nothing of the doctor dashboard (earnings, patient counts) may paint for an
+  // assistant, even for the frame before the redirect above runs.
+  if (user?.role === 'assistant') return null;
+
   const loadDashboard = async () => {
     try {
       if (user?.role === 'doctor') {

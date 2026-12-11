@@ -81,9 +81,7 @@ export default function SchedulePage() {
       setShowModal(false);
       loadDeletedSlots();
       toast.success('تم حفظ أيام الدوام');
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'حدث خطأ');
-    }
+    } catch (error) { console.error(error); }
   };
 
   const toggleDay = async (day: string) => {
@@ -91,9 +89,7 @@ export default function SchedulePage() {
       await doctorApi.toggleWorkingDay(day);
       loadSchedule();
       loadDeletedSlots();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'حدث خطأ');
-    }
+    } catch (error) { console.error(error); }
   };
 
   const deleteSlot = async (day: string, slotId: string) => {
@@ -102,9 +98,7 @@ export default function SchedulePage() {
       if (res.data.workingHours) setWorkingHours(res.data.workingHours);
       loadDeletedSlots();
       toast.success('تم حذف الموعد من هذا اليوم فقط');
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'تعذر حذف الموعد');
-    }
+    } catch (error) { console.error(error); }
   };
 
   const restoreSlot = async (slot: DeletedSlot) => {
@@ -113,9 +107,7 @@ export default function SchedulePage() {
       if (res.data.workingHours) setWorkingHours(res.data.workingHours);
       loadDeletedSlots();
       toast.success('تم استرجاع الموعد');
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'تعذر استرجاع الموعد');
-    }
+    } catch (error) { console.error(error); }
   };
 
   const updateDuration = async (val: number) => {
@@ -125,9 +117,7 @@ export default function SchedulePage() {
       fd.append('slotDuration', String(val));
       await doctorApi.updateProfile(fd);
       loadSchedule();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'حدث خطأ');
-    }
+    } catch (error) { console.error(error); }
   };
 
   const hasDays = workingHours.some((w) => w.isAvailable);
@@ -222,15 +212,30 @@ export default function SchedulePage() {
                             <div key={slot._id} className={`p-2 rounded-lg text-center text-sm border relative group ${slot.isBooked ? 'bg-green-50 border-green-200 text-green-700' : 'bg-blue-50 border-blue-200'}`}>
                               <p className="font-medium">{formatTime12h(slot.startTime)}</p>
                               <p className="text-xs">{slot.isBooked ? 'محجوز' : 'متاح'}</p>
-                              <p className="text-[10px] text-muted-foreground mt-0.5">{new Date(slot.date).toLocaleDateString('ar-SA', { weekday: 'long', month: 'numeric', day: 'numeric' })}</p>
+                              <p className="text-[10px] text-muted-foreground mt-0.5">{new Date(slot.date).toLocaleDateString('ar-EG', { weekday: 'long', month: 'numeric', day: 'numeric' })}</p>
                               {!slot.isBooked && (
-                                <button
-                                  onClick={() => deleteSlot(day.value, slot._id!)}
-                                  title="حذف هذا الموعد من هذا اليوم فقط"
-                                  className="absolute -top-2 -left-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
+                                <>
+                                  {/* Touch screens have no hover: the delete action is a real
+                                      button in the card. Devices with a pointer get the
+                                      small corner icon instead, so the time stays readable. */}
+                                  <button
+                                    onClick={() => deleteSlot(day.value, slot._id!)}
+                                    title="حذف هذا الموعد من هذا اليوم فقط"
+                                    aria-label="حذف هذا الموعد من هذا اليوم فقط"
+                                    className="mt-1.5 w-full flex items-center justify-center gap-1 rounded-md bg-red-100 text-red-700 text-[11px] py-1 hover:bg-red-200 [@media(hover:hover)]:hidden"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    حذف
+                                  </button>
+                                  <button
+                                    onClick={() => deleteSlot(day.value, slot._id!)}
+                                    title="حذف هذا الموعد من هذا اليوم فقط"
+                                    aria-label="حذف هذا الموعد من هذا اليوم فقط"
+                                    className="hidden [@media(hover:hover)]:flex absolute -top-2 -left-2 h-6 w-6 items-center justify-center bg-red-500 text-white rounded-full shadow opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </>
                               )}
                             </div>
                           ))}
@@ -260,7 +265,7 @@ export default function SchedulePage() {
                   <div key={slot.key} className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm">
                     <span className="font-medium">{formatTime12h(slot.startTime)}</span>
                     <span className="text-muted-foreground">
-                      {DAY_LABELS[slot.day] || slot.day} - {new Date(slot.date).toLocaleDateString('ar-SA', { month: 'numeric', day: 'numeric' })}
+                      {DAY_LABELS[slot.day] || slot.day} - {new Date(slot.date).toLocaleDateString('ar-EG', { month: 'numeric', day: 'numeric' })}
                     </span>
                     <button onClick={() => restoreSlot(slot)} className="text-primary hover:bg-primary/10 rounded-full p-1" title="استرجاع الموعد">
                       <RotateCcw className="h-3.5 w-3.5" />

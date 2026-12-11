@@ -6,15 +6,44 @@ import { Calendar, Search, Shield, Star, ArrowLeft, ChevronLeft, UserCheck, Cloc
 import { Button } from '@/components/ui/button';
 import { Footer } from '@/components/shared/Footer';
 import { useAppSelector } from '@/hooks/redux';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { doctorApi } from '@/lib/api';
+
+interface PublicStats {
+  doctors: number;
+  specialties: number;
+  appointments: number;
+  patients: number;
+}
 
 export default function HomePage() {
   const router = useRouter();
   const { token } = useAppSelector((state) => state.auth);
+  const [stats, setStats] = useState<PublicStats | null>(null);
 
   useEffect(() => {
     if (token) router.push('/dashboard');
   }, [token, router]);
+
+  // Real counts from the database. If they cannot be read, the section is
+  // hidden rather than filled with a marketing number.
+  useEffect(() => {
+    doctorApi
+      .getPublicStats()
+      .then((res) => setStats(res.data.stats || null))
+      .catch(() => setStats(null));
+  }, []);
+
+  const statCards = stats
+    ? [
+        { number: stats.doctors, label: 'طبيب معتمد' },
+        { number: stats.specialties, label: 'تخصص طبي' },
+        { number: stats.appointments, label: 'موعد محجوز' },
+        { number: stats.patients, label: 'مريض مسجل' },
+      ]
+        .filter((stat) => stat.number > 0)
+        .map((stat) => ({ ...stat, number: stat.number.toLocaleString('ar-EG') }))
+    : [];
 
   return (
     <div className="min-h-screen">
@@ -62,15 +91,11 @@ export default function HomePage() {
       </section>
 
       {/* Stats */}
+      {statCards.length > 0 && (
       <section className="border-y bg-muted/30">
         <div className="max-w-7xl mx-auto px-4 py-12">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            {[
-              { number: '١٠٠+', label: 'طبيب معتمد' },
-              { number: '٢٠+', label: 'تخصص طبي' },
-              { number: '١٠٠٠+', label: 'موعد محجوز' },
-              { number: '٩٨%', label: 'رضا العملاء' },
-            ].map((stat) => (
+            {statCards.map((stat) => (
               <div key={stat.label}>
                 <p className="text-3xl md:text-4xl font-bold gradient-primary bg-clip-text text-transparent">{stat.number}</p>
                 <p className="text-sm text-muted-foreground mt-1">{stat.label}</p>
@@ -79,6 +104,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* Features */}
       <section className="max-w-7xl mx-auto px-4 py-16 md:py-24">
@@ -108,7 +134,7 @@ export default function HomePage() {
       <section className="gradient-primary text-white">
         <div className="max-w-4xl mx-auto px-4 py-16 md:py-24 text-center">
           <h2 className="text-3xl md:text-4xl font-bold mb-4">ابدأ رحلة علاجك الآن</h2>
-          <p className="text-blue-100 text-lg mb-8">انضم إلى آلاف المرضى الذين وثقوا في Doctors Zone لحجز مواعيدهم</p>
+          <p className="text-blue-100 text-lg mb-8">احجز موعدك في دقيقة، وتابع كل مواعيدك وتقاريرك الطبية من مكان واحد</p>
           <Button size="lg" variant="secondary" className="w-48 h-12 text-base" onClick={() => router.push('/register')}>
             إنشاء حساب مجاني
           </Button>

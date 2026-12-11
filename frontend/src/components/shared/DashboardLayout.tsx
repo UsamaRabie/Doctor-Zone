@@ -5,14 +5,24 @@ import { useRouter } from 'next/navigation';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { Footer } from './Footer';
+import { PublicLayout } from './PublicLayout';
 import { useAppSelector } from '@/hooks/redux';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
   allowedRoles?: string[];
+  // Pages that a visitor may browse without an account render in the public
+  // shell instead of bouncing to the login screen.
+  publicAccess?: boolean;
 }
 
-export function DashboardLayout({ children, allowedRoles }: DashboardLayoutProps) {
+const homeFor = (role?: string) => {
+  if (role === 'admin') return '/admin/dashboard';
+  if (role === 'assistant') return '/appointments';
+  return '/dashboard';
+};
+
+export function DashboardLayout({ children, allowedRoles, publicAccess = false }: DashboardLayoutProps) {
   const { user, token } = useAppSelector((state) => state.auth);
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -24,13 +34,19 @@ export function DashboardLayout({ children, allowedRoles }: DashboardLayoutProps
   useEffect(() => {
     if (!mounted) return;
     if (!token) {
-      router.push('/login');
+      if (!publicAccess) router.push('/login');
       return;
     }
+    // Wrong area for this role: send them to their own home rather than the
+    // login screen, which reads as being signed out.
     if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-      router.push('/login');
+      router.replace(homeFor(user.role));
     }
-  }, [token, user, allowedRoles, router, mounted]);
+  }, [token, user, allowedRoles, router, mounted, publicAccess]);
+
+  if (publicAccess && !token) {
+    return <PublicLayout>{children}</PublicLayout>;
+  }
 
   if (!mounted || !token || !user) {
     return (

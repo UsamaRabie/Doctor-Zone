@@ -64,9 +64,7 @@ export default function PatientHistoryPage() {
       toast.success('تم إرسال العلاج');
       setShowTreatment(false);
       setTreatment('');
-    } catch (e: any) {
-      toast.error(e?.response?.data?.message || 'حدث خطأ');
-    }
+    } catch (e) { console.error(e); }
     finally { setTreatmentLoading(false); }
   };
 

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { patientApi } from '@/lib/api';
+import { useAppSelector } from '@/hooks/redux';
 import { Plus, FileText, Beaker, Activity, Trash2, Upload, Link as LinkIcon, File, X, Eye, Download, ImageIcon, FileSpreadsheet, Stethoscope, Calendar } from 'lucide-react';
 import { formatArabicDate } from '@/lib/utils';
 import toast from 'react-hot-toast';
@@ -66,6 +67,8 @@ function getFileIcon(type: string) {
 }
 
 export default function MedicalPage() {
+  const { user } = useAppSelector((state) => state.auth);
+  const isPatient = user?.role === 'patient';
   const [tab, setTab] = useState<Tab>('lab');
   const [members, setMembers] = useState<any[]>([]);
   const [selectedMember, setSelectedMember] = useState<string>('');
@@ -87,10 +90,13 @@ export default function MedicalPage() {
   const [uploadedFile, setUploadedFile] = useState<{ url: string; name: string; type: string } | null>(null);
   const [chronicForm, setChronicForm] = useState({ name: '', diagnosedDate: '', notes: '', reminderInterval: '' });
 
+  // The medical file belongs to a patient account; a doctor or an assistant
+  // never calls these endpoints.
   useEffect(() => {
+    if (!isPatient) return;
     patientApi.getFamilyMembers().then((r) => setMembers(r.data.familyMembers || [])).catch(() => {});
     loadData();
-  }, []);
+  }, [isPatient]);
 
   const loadData = async () => {
     try {
@@ -108,7 +114,7 @@ export default function MedicalPage() {
     } catch (e) { console.error(e); }
   };
 
-  useEffect(() => { loadData(); }, [selectedMember]);
+  useEffect(() => { if (isPatient) loadData(); }, [selectedMember, isPatient]);
 
   const addHistory = async () => {
     if (!historyForm.diagnosis) { toast.error('التشخيص مطلوب'); return; }
@@ -118,7 +124,7 @@ export default function MedicalPage() {
       setHistoryForm({ diagnosis: '', prescription: '' });
       loadData();
       toast.success('تمت الإضافة');
-    } catch (e) { toast.error('حدث خطأ'); }
+    } catch (e) { console.error(e); }
   };
 
   const handleLabFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -139,9 +145,7 @@ export default function MedicalPage() {
       const res = await patientApi.uploadLabFile(fd);
       setUploadedFile(res.data.file);
       toast.success('تم رفع الملف');
-    } catch (e) {
-      toast.error('فشل رفع الملف');
-    } finally {
+    } catch (e) { console.error(e); } finally {
       setLabUploading(false);
     }
   };
@@ -184,7 +188,7 @@ export default function MedicalPage() {
       resetLabForm();
       loadData();
       toast.success('تمت الإضافة');
-    } catch (e) { toast.error('حدث خطأ'); }
+    } catch (e) { console.error(e); }
   };
 
   const deleteLab = async (id: string) => {
@@ -193,7 +197,7 @@ export default function MedicalPage() {
       await patientApi.deleteLabResult(id, params);
       loadData();
       toast.success('تم الحذف');
-    } catch (e) { toast.error('حدث خطأ'); }
+    } catch (e) { console.error(e); }
   };
 
   const addChronic = async () => {
@@ -204,7 +208,7 @@ export default function MedicalPage() {
       setChronicForm({ name: '', diagnosedDate: '', notes: '', reminderInterval: '' });
       loadData();
       toast.success('تمت الإضافة');
-    } catch (e) { toast.error('حدث خطأ'); }
+    } catch (e) { console.error(e); }
   };
 
   const tabs: { key: Tab; label: string; icon: any }[] = [

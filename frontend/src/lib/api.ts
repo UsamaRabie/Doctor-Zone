@@ -24,12 +24,17 @@ api.interceptors.response.use(
     const message = error.response?.data?.message || 'حدث خطأ غير متوقع';
     if (error.response?.status === 401) {
       if (typeof window !== 'undefined') {
+        // A visitor who is not signed in stays on the public pages; only an
+        // expired session is sent back to the login screen.
+        const hadToken = !!localStorage.getItem('token');
         localStorage.removeItem('token');
         localStorage.removeItem('user');
-        window.location.href = '/login';
+        if (hadToken) window.location.href = '/login';
       }
     }
-    toast.error(message);
+    // One id per message: the same failure raised by several requests, or by a
+    // request and the caller's own catch, shows as one toast instead of four.
+    toast.error(message, { id: `api-error-${message}` });
     return Promise.reject(error);
   }
 );
@@ -58,6 +63,9 @@ export const doctorApi = {
     api.put('/doctors/profile', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
   getAppointments: (params?: Record<string, string | number>) =>
     api.get('/doctors/appointments/list', { params }),
+  getPatients: (params?: Record<string, string | number>) =>
+    api.get('/doctors/patients', { params }),
+  getPublicStats: () => api.get('/doctors/public-stats'),
   getStats: () => api.get('/doctors/stats/dashboard'),
   getWeeklyView: () => api.get('/doctors/weekly-view'),
   addSlot: (data: { date: string; startTime: string; endTime: string; duration?: number }) =>

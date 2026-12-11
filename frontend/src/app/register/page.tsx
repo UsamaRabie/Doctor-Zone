@@ -53,7 +53,7 @@ export default function RegisterPage() {
       await dispatch(googleAuth({ credential: response.credential, role })).unwrap();
       toast.success('تم إنشاء الحساب بنجاح');
       router.push('/dashboard');
-    } catch (error: any) { toast.error(error || 'فشل إنشاء الحساب عبر Google'); }
+    } catch (error) { console.error(error); }
   };
 
   const onSubmit = async (data: RegisterFormData) => {
@@ -61,7 +61,7 @@ export default function RegisterPage() {
       await dispatch(registerUser({ ...data, role })).unwrap();
       toast.success('تم إنشاء الحساب بنجاح');
       router.push('/dashboard');
-    } catch (error: any) { toast.error(error || 'فشل إنشاء الحساب'); }
+    } catch (error) { console.error(error); }
   };
 
   return (

@@ -39,9 +39,12 @@ export default function DoctorDetailPage() {
   const [telegramLinked, setTelegramLinked] = useState(false);
   const [tgConnecting, setTgConnecting] = useState(false);
 
-  useEffect(() => { if (params.id) loadDoctor(); loadTelegramStatus(); }, [params.id]);
+  useEffect(() => { if (params.id) loadDoctor(); loadTelegramStatus(); }, [params.id, authUser?.role]);
 
   const loadTelegramStatus = async () => {
+    // Telegram reminders belong to a patient account; a visitor or a doctor has
+    // no status to read here.
+    if (authUser?.role !== 'patient') return;
     try {
       const res = await telegramApi.getStatus();
       setTelegramLinked(res.data.linked);
@@ -53,8 +56,12 @@ export default function DoctorDetailPage() {
       const res = await doctorApi.getById(params.id as string);
       setDoctor(res.data.doctor);
       if (res.data.doctor.reviews) setReviews(res.data.doctor.reviews);
-      const favRes = await patientApi.getFavorites();
-      setIsFavorite((favRes.data.doctors || []).some((d: any) => d._id === params.id));
+      // Favourites are a patient-only endpoint, so a visitor or a doctor never
+      // calls it and never sees a 403 toast.
+      if (authUser?.role === 'patient') {
+        const favRes = await patientApi.getFavorites();
+        setIsFavorite((favRes.data.doctors || []).some((d: any) => d._id === params.id));
+      }
     } catch (error) { console.error(error); }
     finally { setLoading(false); }
   };
@@ -104,6 +111,7 @@ export default function DoctorDetailPage() {
   };
 
   const loadFamilyMembers = async () => {
+    if (authUser?.role !== 'patient') return;
     try { const res = await patientApi.getFamilyMembers(); setFamilyMembers(res.data.familyMembers || []); }
     catch (e) { console.error(e); }
   };
@@ -117,9 +125,7 @@ export default function DoctorDetailPage() {
       setTimeout(() => {
         loadTelegramStatus();
       }, 5000);
-    } catch (error) {
-      toast.error('فشل إنشاء رابط الربط');
-    } finally {
+    } catch (error) { console.error(error); } finally {
       setTgConnecting(false);
     }
   };
@@ -150,14 +156,14 @@ export default function DoctorDetailPage() {
     finally { setBookingLoading(false); }
   };
 
-  if (loading) return <DashboardLayout allowedRoles={['patient']}><div className="max-w-4xl mx-auto space-y-6"><Skeleton className="h-64 w-full rounded-2xl" /><Skeleton className="h-8 w-1/3" /><Skeleton className="h-4 w-2/3" /></div></DashboardLayout>;
-  if (!doctor) return <DashboardLayout allowedRoles={['patient']}><div className="text-center py-16"><p className="text-xl">الطبيب غير موجود</p></div></DashboardLayout>;
+  if (loading) return <DashboardLayout allowedRoles={['patient']} publicAccess><div className="max-w-4xl mx-auto space-y-6"><Skeleton className="h-64 w-full rounded-2xl" /><Skeleton className="h-8 w-1/3" /><Skeleton className="h-4 w-2/3" /></div></DashboardLayout>;
+  if (!doctor) return <DashboardLayout allowedRoles={['patient']} publicAccess><div className="text-center py-16"><p className="text-xl">الطبيب غير موجود</p></div></DashboardLayout>;
 
   const user = doctor.user as any;
   const availableDates = getAvailableDates();
 
   return (
-    <DashboardLayout allowedRoles={['patient']}>
+    <DashboardLayout allowedRoles={['patient']} publicAccess>
       <div className="max-w-4xl mx-auto space-y-6">
         <Card className="overflow-hidden">
           <div className="gradient-primary p-8 text-white">
@@ -173,8 +179,12 @@ export default function DoctorDetailPage() {
                   </div>
               </div>
               <div className="flex flex-col gap-2">
-                <Button variant="secondary" onClick={toggleFavorite}><Heart className={`h-4 w-4 ${isFavorite ? 'fill-red-500 text-red-500' : ''}`} /></Button>
-                <Button variant="secondary" onClick={() => router.push(`/messages?userId=${user?._id}&userName=${encodeURIComponent(user?.name || '')}`)}><MessageSquare className="h-4 w-4" /></Button>
+                {authUser?.role === 'patient' && (
+                  <>
+                    <Button variant="secondary" onClick={toggleFavorite}><Heart className={`h-4 w-4 ${isFavorite ? 'fill-red-500 text-red-500' : ''}`} /></Button>
+                    <Button variant="secondary" onClick={() => router.push(`/messages?userId=${user?._id}&userName=${encodeURIComponent(user?.name || '')}`)}><MessageSquare className="h-4 w-4" /></Button>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -192,7 +202,19 @@ export default function DoctorDetailPage() {
               </div>
             </div>
             <div><h3 className="font-semibold mb-3">أوقات العمل</h3><div className="grid grid-cols-2 md:grid-cols-4 gap-2">{doctor.workingHours.filter((wh) => wh.isAvailable).map((wh) => (<div key={wh.day} className="p-3 rounded-lg bg-muted text-center"><p className="text-sm font-medium">{getDayNameInArabic(wh.day)}</p><p className="text-xs text-muted-foreground">{formatTime12h(wh.startTime)} - {formatTime12h(wh.endTime)}</p></div>))}</div></div>
-            <Button className="w-full h-12 text-lg" onClick={() => { setShowBooking(true); loadFamilyMembers(); }}>احجز موعد الآن</Button>
+            <Button
+              className="w-full h-12 text-lg"
+              onClick={() => {
+                if (authUser?.role !== 'patient') {
+                  router.push(`/login?redirect=/doctors/${params.id}`);
+                  return;
+                }
+                setShowBooking(true);
+                loadFamilyMembers();
+              }}
+            >
+              {authUser?.role === 'patient' ? 'احجز موعد الآن' : 'سجّل الدخول للحجز'}
+            </Button>
           </CardContent>
         </Card>
         <Card><CardHeader className="flex flex-row items-center justify-between">
@@ -236,7 +258,7 @@ export default function DoctorDetailPage() {
                   const date = parseDateKey(dateStr);
                   return (
                     <button key={dateStr} onClick={() => { setSelectedDate(dateStr); setSelectedSlot(null); }} className={`p-2 rounded-lg text-center text-sm transition-colors ${selectedDate === dateStr ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/70'}`}>
-                      <p className="text-xs">{date.toLocaleDateString('ar-SA', { weekday: 'short' })}</p>
+                      <p className="text-xs">{date.toLocaleDateString('ar-EG', { weekday: 'short' })}</p>
                       <p className="font-semibold">{date.getDate()}</p>
                     </button>);
                 })}

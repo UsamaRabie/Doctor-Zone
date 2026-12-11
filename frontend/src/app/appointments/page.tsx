@@ -86,7 +86,7 @@ export default function AppointmentsPage() {
       const { doctorApi } = await import('@/lib/api');
       const res = await doctorApi.getWeeklyView();
       setWeeklyView(res.data.weeklyView);
-    } catch (error) { console.error(error); toast.error('فشل تحميل المواعيد'); }
+    } catch (error) { console.error(error); }
     finally { setWeeklyLoading(false); }
   };
 

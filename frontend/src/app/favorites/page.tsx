@@ -9,15 +9,20 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { patientApi } from '@/lib/api';
+import { useAppSelector } from '@/hooks/redux';
 import { formatPrice } from '@/lib/utils';
 import { IDoctor } from '@/types';
 import toast from 'react-hot-toast';
 
 export default function FavoritesPage() {
+  const { user } = useAppSelector((state) => state.auth);
   const [doctors, setDoctors] = useState<IDoctor[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => { patientApi.getFavorites().then((res) => setDoctors(res.data.doctors || [])).catch(console.error).finally(() => setLoading(false)); }, []);
+  useEffect(() => {
+    if (user?.role !== 'patient') { setLoading(false); return; }
+    patientApi.getFavorites().then((res) => setDoctors(res.data.doctors || [])).catch(console.error).finally(() => setLoading(false));
+  }, [user?.role]);
 
   const removeFavorite = async (doctorId: string) => {
     try { await patientApi.toggleFavorite(doctorId); setDoctors((prev) => prev.filter((d) => d._id !== doctorId)); toast.success('تم إزالة الطبيب من المفضلة'); }

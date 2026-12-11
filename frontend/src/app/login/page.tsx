@@ -61,7 +61,7 @@ export default function LoginPage() {
       toast.success('تم تسجيل الدخول بنجاح');
       if (result.user?.role === 'admin') router.push('/admin/dashboard');
       else router.push('/dashboard');
-    } catch (error: any) { toast.error(error || 'فشل تسجيل الدخول عبر Google'); }
+    } catch (error) { console.error(error); }
   };
 
   const onSubmit = async (data: LoginFormData) => {
@@ -70,7 +70,7 @@ export default function LoginPage() {
       toast.success('تم تسجيل الدخول بنجاح');
       if (result.user?.role === 'admin') router.push('/admin/dashboard');
       else router.push('/dashboard');
-    } catch (error: any) { toast.error(error || 'فشل تسجيل الدخول'); }
+    } catch (error) { console.error(error); }
   };
 
   return (

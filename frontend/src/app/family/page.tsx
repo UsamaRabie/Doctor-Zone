@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { patientApi } from '@/lib/api';
+import { useAppSelector } from '@/hooks/redux';
 import { Plus, Edit2, Trash2, Heart } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -25,13 +26,15 @@ const relationOptions = [
 export const dynamic = 'force-dynamic';
 
 export default function FamilyPage() {
+  const { user } = useAppSelector((state) => state.auth);
   const [members, setMembers] = useState<any[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; name: string } | null>(null);
   const [form, setForm] = useState({ name: '', relation: 'wife', gender: 'female', dateOfBirth: '' });
 
-  useEffect(() => { loadMembers(); }, []);
+  // A doctor or an assistant has no family list; calling it would 403.
+  useEffect(() => { if (user?.role === 'patient') loadMembers(); }, [user?.role]);
 
   const loadMembers = async () => {
     try { const res = await patientApi.getFamilyMembers(); setMembers(res.data.familyMembers || []); }
@@ -92,7 +95,7 @@ export default function FamilyPage() {
                 </CardHeader>
                 <CardContent className="text-sm text-muted-foreground space-y-1">
                   <p>النوع: {m.gender === 'male' ? 'ذكر' : 'أنثى'}</p>
-                  {m.dateOfBirth && <p>تاريخ الميلاد: {new Date(m.dateOfBirth).toLocaleDateString('ar-SA')}</p>}
+                  {m.dateOfBirth && <p>تاريخ الميلاد: {new Date(m.dateOfBirth).toLocaleDateString('ar-EG')}</p>}
                   <p>الأمراض المزمنة: {m.chronicDiseases?.length || 0}</p>
                   <p>السجلات الطبية: {m.medicalHistory?.length || 0}</p>
                 </CardContent>
