@@ -158,8 +158,18 @@ export default function AppointmentsPage() {
     finally { setActionLoading(false); }
   };
 
+  // The date field wants a plain yyyy-mm-dd in the reader's own timezone; the
+  // slot date is a full timestamp, so slicing it would show the UTC day.
+  const toDateInput = (value?: string) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  };
+
   const openReschedule = (slot: WeeklySlot) => {
-    setNewDate((slot.date || '').slice(0, 10));
+    setNewDate(toDateInput(slot.date));
     setNewTime(slot.startTime);
     setRescheduleTarget(slot);
   };
@@ -396,7 +406,7 @@ export default function AppointmentsPage() {
                 {rescheduleTarget.date ? ` · ${formatArabicDate(rescheduleTarget.date)}` : ''}
                 {` · ${formatTime12h(rescheduleTarget.startTime)}`}
               </p>
-              <Input type="date" label="التاريخ الجديد" value={newDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setNewDate(e.target.value)} />
+              <Input type="date" label="التاريخ الجديد" value={newDate} min={toDateInput(new Date().toISOString())} onChange={(e) => setNewDate(e.target.value)} />
               <Input type="time" label="الوقت الجديد" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
               <div className="flex gap-3">
                 <Button variant="outline" className="flex-1" onClick={() => setRescheduleTarget(null)}>إغلاق</Button>
