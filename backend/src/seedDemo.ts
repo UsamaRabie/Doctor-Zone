@@ -178,8 +178,19 @@ const seedDemo = async (): Promise<void> => {
     amount: fee,
   });
 
-  const pastDate = new Date(today);
-  pastDate.setDate(pastDate.getDate() - 6);
+  // The demo video is shot on whatever day it is shot, so the finished visits sit
+  // on days of the month this script runs in (never before the 1st): the monthly
+  // chart and the patient's file have history whenever the recording happens.
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const dayThisMonth = (daysBack: number): Date => {
+    const when = new Date(today);
+    when.setDate(when.getDate() - daysBack);
+    return when < monthStart ? new Date(monthStart) : when;
+  };
+  const pastDate = dayThisMonth(6);
+  const earlierDate = dayThisMonth(13);
+  const hasEarlierVisit = earlierDate.getTime() !== pastDate.getTime();
+
   const completed = await Appointment.create({
     doctor: doctor._id,
     patient: patient._id,
@@ -193,6 +204,21 @@ const seedDemo = async (): Promise<void> => {
     isPaid: true,
     queueNumber: 1,
   });
+  if (hasEarlierVisit) {
+    await Appointment.create({
+      doctor: doctor._id,
+      patient: patient._id,
+      date: earlierDate,
+      startTime: '10:00',
+      endTime: '10:30',
+      status: 'completed',
+      reason: 'كشف أول - صداع مستمر',
+      treatment: 'تم الفحص، والضغط 140/90. طلب تحليل صورة دم كاملة ووصف مسكن عند اللزوم مع متابعة بعد أسبوع.',
+      amount: fee,
+      isPaid: true,
+      queueNumber: 1,
+    });
+  }
 
   // Mark the two booked slots so the grid shows them as taken.
   const markBooked = async (date: Date, startTime: string) => {
@@ -209,7 +235,8 @@ const seedDemo = async (): Promise<void> => {
   };
   await markBooked(firstUpcoming.date, firstUpcoming.startTime);
   await markBooked(secondUpcoming.date, secondUpcoming.startTime);
-  console.log(`📅 تم إنشاء 3 مواعيد (${confirmed.startTime} مؤكد، ${pending.startTime} قيد الانتظار، وواحد مكتمل)`);
+  const demoCount = hasEarlierVisit ? 4 : 3;
+  console.log(`📅 تم إنشاء ${demoCount} مواعيد في هذا الشهر (${confirmed.startTime} مؤكد، ${pending.startTime} قيد الانتظار، و${hasEarlierVisit ? 'اتنين' : 'واحد'} مكتمل)`);
 
   const review = await Review.create({
     doctor: doctor._id,

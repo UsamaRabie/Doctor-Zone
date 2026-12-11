@@ -466,6 +466,10 @@ export const getDoctorStats = async (req: AuthRequest, res: Response, next: Next
     const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // Dates are stored at local midnight, which is the previous evening in UTC,
+    // so a booking on the 1st would land in the previous month's bar. Group the
+    // chart in the server's own timezone, the same one the rest of the page uses.
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     const [
       totalAppointments,
@@ -490,7 +494,7 @@ export const getDoctorStats = async (req: AuthRequest, res: Response, next: Next
         { $match: { doctor: doctor._id, status: { $ne: 'cancelled' } } },
         {
           $group: {
-            _id: { $month: '$date' },
+            _id: { $month: { date: '$date', timezone } },
             count: { $sum: 1 },
             revenue: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$amount', 0] } },
           },
