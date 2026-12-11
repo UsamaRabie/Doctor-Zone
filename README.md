@@ -146,11 +146,10 @@ Creates:
 - 1 admin: `SEED_ADMIN_EMAIL` (default `admin@test.com`) with the password from
   `SEED_ADMIN_PASSWORD`
 
-The admin password is no longer written in the source. If `SEED_ADMIN_PASSWORD`
-is empty the seeder uses a development-only default and warns; with
-`NODE_ENV=production` it refuses to run at all. Seeding never changes the
-password of an admin that already exists, so running it again cannot lock you
-out of an account you already changed.
+The admin password is not in the source at all: a fresh seed refuses to create
+the admin unless `SEED_ADMIN_PASSWORD` is set in `backend/.env`. Seeding never
+changes the password of an admin that already exists, so running it again
+cannot lock you out of an account you already changed.
 
 ### Security notes
 

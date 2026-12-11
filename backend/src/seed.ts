@@ -193,20 +193,16 @@ async function seed() {
       console.log('⚠️  المريض موجود مسبقاً');
     }
 
-    // The admin password is never committed. Set SEED_ADMIN_PASSWORD in .env;
-    // the fallback exists only for a local development database and seeding is
-    // refused outright in production without one.
-    const DEV_ADMIN_PASSWORD = '<set via SEED_ADMIN_PASSWORD>';
+    // The admin password is never stored in the repo. Set SEED_ADMIN_PASSWORD in
+    // .env; a fresh seed refuses to create the admin without it.
     const adminEmail = process.env.SEED_ADMIN_EMAIL || 'admin@test.com';
-
-    if (process.env.NODE_ENV === 'production' && !process.env.SEED_ADMIN_PASSWORD) {
-      console.error('❌ SEED_ADMIN_PASSWORD must be set when NODE_ENV=production');
-      process.exit(1);
-    }
-
-    const adminPassword = process.env.SEED_ADMIN_PASSWORD || DEV_ADMIN_PASSWORD;
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD;
     const existingAdmin = await User.findOne({ email: adminEmail });
     if (!existingAdmin) {
+      if (!adminPassword) {
+        console.error('❌ SEED_ADMIN_PASSWORD must be set in backend/.env to create the admin account');
+        process.exit(1);
+      }
       await User.create({
         name: 'مدير النظام',
         email: adminEmail,
@@ -216,9 +212,6 @@ async function seed() {
         isActive: true,
       });
       console.log(`✅ تم إضافة المشرف: مدير النظام (${adminEmail})`);
-      if (!process.env.SEED_ADMIN_PASSWORD) {
-        console.warn('⚠️  تم استخدام كلمة مرور التطوير الافتراضية. ضع SEED_ADMIN_PASSWORD في .env لتغييرها.');
-      }
     } else {
       // Seeding never resets a live account's password.
       console.log(`⚠️  المشرف موجود مسبقاً (${adminEmail}) - لم يتم تغيير كلمة المرور`);
@@ -237,7 +230,7 @@ async function seed() {
     console.log('\n👑 المشرف:');
     console.log(`   مدير النظام           | ${adminEmail}`);
     console.log('\n━ كلمة مرور الأطباء والمريض: 123456 ━');
-    console.log('━ كلمة مرور المشرف: من SEED_ADMIN_PASSWORD (أو الافتراضية للتطوير فقط) ━');
+    console.log('━ كلمة مرور المشرف: من SEED_ADMIN_PASSWORD ━');
     console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
     await mongoose.disconnect();
