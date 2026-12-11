@@ -9,7 +9,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "lint": "eslint src --ext .ts",
-    "rename:patient": "ts-node src/renamePatient.ts"
+    "rename:patient": "ts-node src/renamePatient.ts",
+    "seed:demo": "ts-node src/seedDemo.ts"
   },
   "dependencies": {
     "@types/axios": "^0.9.36",
