@@ -20,6 +20,10 @@ const maskSettings = (settings: any) => {
 
 export const getDashboardStats = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
+    // Dates are stored at local midnight, which is the previous evening in UTC,
+    // so a booking on the 1st would land in the previous month's bar. Group in
+    // the server's own timezone, the same one the rest of the dashboard uses.
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const [
       totalUsers,
       totalDoctors,
@@ -42,7 +46,7 @@ export const getDashboardStats = async (req: AuthRequest, res: Response, next: N
       Appointment.aggregate([
         {
           $group: {
-            _id: { $month: '$date' },
+            _id: { $month: { date: '$date', timezone } },
             count: { $sum: 1 },
           },
         },
@@ -233,6 +237,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response, next: NextFun
 
 export const getAdminAnalytics = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const [appointmentStats, doctorStats, userStats] = await Promise.all([
       Appointment.aggregate([
         {
@@ -257,7 +262,7 @@ export const getAdminAnalytics = async (req: AuthRequest, res: Response, next: N
       User.aggregate([
         {
           $group: {
-            _id: { $month: '$createdAt' },
+            _id: { $month: { date: '$createdAt', timezone } },
             count: { $sum: 1 },
           },
         },
