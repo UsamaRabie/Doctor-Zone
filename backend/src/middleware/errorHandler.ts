@@ -28,6 +28,13 @@ export const errorHandler = (err: AppError, req: Request, res: Response, next: N
     message = 'معرّف غير صالح';
   }
 
+  // A rejected upload is the caller's file, not a server fault: a wrong type or
+  // an oversized file has to come back as a readable 400.
+  if (err.name === 'MulterError' || String(err.code) === 'LIMIT_FILE_SIZE') {
+    statusCode = 400;
+    message = String(err.code) === 'LIMIT_FILE_SIZE' ? 'حجم الملف أكبر من المسموح' : 'تعذر رفع الملف';
+  }
+
   // A 500 must not hand the caller the internal message; those are logged for
   // the developer and replaced with a plain one.
   if (statusCode >= 500) {

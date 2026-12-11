@@ -32,7 +32,7 @@ const uploadImage = multer({
     if (file.mimetype.startsWith('image/')) {
       cb(null, true);
     } else {
-      cb(new Error('يرجى رفع صورة فقط'));
+      cb(Object.assign(new Error('يرجى رفع صورة فقط'), { statusCode: 400 }));
     }
   },
 });
@@ -45,7 +45,7 @@ const uploadFile = multer({
     if (allowed.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('صيغة الملف غير مدعومة. المدعوم: صور، PDF، Word، Excel'));
+      cb(Object.assign(new Error('صيغة الملف غير مدعومة. المدعوم: صور، PDF، Word، Excel'), { statusCode: 400 }));
     }
   },
 });
