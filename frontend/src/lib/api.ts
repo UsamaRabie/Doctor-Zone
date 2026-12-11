@@ -1,5 +1,6 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { emitAuthExpired } from '@/lib/authEvents';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
@@ -25,10 +26,13 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       if (typeof window !== 'undefined') {
         // A visitor who is not signed in stays on the public pages; only an
-        // expired session is sent back to the login screen.
+        // expired session is sent back to the login screen. Clearing storage is
+        // not enough: the store still held the user, so the login page bounced
+        // straight back to the dashboard and the screen spun forever. Clearing
+        // both is what actually ends the session, which matters most when a
+        // doctor removes an assistant and their access has to die at once.
         const hadToken = !!localStorage.getItem('token');
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        emitAuthExpired();
         if (hadToken) window.location.href = '/login';
       }
     }

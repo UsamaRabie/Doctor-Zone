@@ -5,11 +5,13 @@ import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'react-hot-toast';
 import { store } from '@/store';
 import { ReviewPrompt } from './ReviewPrompt';
+import { SessionWatcher } from './SessionWatcher';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <Provider store={store}>
       <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
+        <SessionWatcher />
         {children}
         <Toaster
           position="top-center"
