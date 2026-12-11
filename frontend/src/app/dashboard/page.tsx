@@ -15,7 +15,7 @@ import { appointmentApi, doctorApi } from '@/lib/api';
 import { formatArabicDate, formatTime12h, formatPrice, translateStatus, getStatusColor } from '@/lib/utils';
 import { IAppointment, DoctorStats } from '@/types';
 import Link from 'next/link';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from 'recharts';
 
 export default function DashboardPage() {
   const { user } = useAppSelector((state) => state.auth);
@@ -56,11 +56,13 @@ export default function DashboardPage() {
   if (!user) return <DashboardLayout><div /></DashboardLayout>;
 
   if (user.role === 'doctor') {
-    const monthlyData = stats?.monthlyAppointments.map((m) => ({
-      name: ['يناير', 'فبراير', 'مارس', 'إبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][m._id - 1],
-      مواعيد: m.count,
-      أرباح: m.revenue,
-    })) || [];
+    // Every month is drawn, so a single busy month is a bar among twelve and
+    // not one full-height block with an empty frame around it.
+    const monthNames = ['يناير', 'فبراير', 'مارس', 'إبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const monthlyData = monthNames.map((name, index) => {
+      const month = stats?.monthlyAppointments?.find((m) => m._id === index + 1);
+      return { name, مواعيد: month?.count || 0, أرباح: month?.revenue || 0 };
+    });
 
     return (
       <DashboardLayout allowedRoles={['doctor']}>
@@ -90,9 +92,11 @@ export default function DashboardPage() {
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={monthlyData}>
                           <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="name" /><YAxis />
+                          <XAxis dataKey="name" /><YAxis allowDecimals={false} />
                           <Tooltip />
-                          <Bar dataKey="مواعيد" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="مواعيد" fill="#3b82f6" radius={[4, 4, 0, 0]}>
+                            <LabelList dataKey="مواعيد" position="top" fill="#6b7280" fontSize={12} formatter={(value: number) => (value ? value : '')} />
+                          </Bar>
                         </BarChart>
                       </ResponsiveContainer>
                     </div>

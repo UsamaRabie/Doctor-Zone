@@ -483,9 +483,18 @@ export const getDoctorStats = async (req: AuthRequest, res: Response, next: Next
       Appointment.countDocuments({ doctor: doctor._id, status: 'pending' }),
       Appointment.countDocuments({ doctor: doctor._id, status: 'confirmed' }),
       Appointment.countDocuments({ doctor: doctor._id, status: 'cancelled' }),
+      // The chart is "monthly appointments", so it counts every booking that was
+      // not cancelled, not just the completed ones; money still only comes from
+      // the completed visits.
       Appointment.aggregate([
-        { $match: { doctor: doctor._id, status: 'completed' } },
-        { $group: { _id: { $month: '$date' }, count: { $sum: 1 }, revenue: { $sum: '$amount' } } },
+        { $match: { doctor: doctor._id, status: { $ne: 'cancelled' } } },
+        {
+          $group: {
+            _id: { $month: '$date' },
+            count: { $sum: 1 },
+            revenue: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$amount', 0] } },
+          },
+        },
         { $sort: { _id: 1 } },
       ]),
       Appointment.find({ doctor: doctor._id, status: 'completed', date: { $gte: startOfMonth } }).lean(),
