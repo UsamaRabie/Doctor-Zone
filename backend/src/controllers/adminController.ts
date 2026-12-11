@@ -8,6 +8,16 @@ import SystemSettings from '../models/SystemSettings';
 import { AuthRequest } from '../types';
 import { invalidateCache } from '../utils/whatsapp';
 
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The WhatsApp token is a secret: it is accepted on write but never sent back.
+const maskSettings = (settings: any) => {
+  const plain = typeof settings.toObject === 'function' ? settings.toObject() : { ...settings };
+  const whatsappTokenSet = !!plain.whatsappToken;
+  delete plain.whatsappToken;
+  return { ...plain, whatsappTokenSet };
+};
+
 export const getDashboardStats = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const [
@@ -83,8 +93,8 @@ export const manageDoctors = async (req: AuthRequest, res: Response, next: NextF
     if (status === 'pending') query.isApproved = false;
     else if (status === 'approved') query.isApproved = true;
 
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
     const doctors = await Doctor.find(query)
       .populate('user', 'name email avatar phone isActive createdAt')
@@ -149,8 +159,8 @@ export const toggleUserStatus = async (req: AuthRequest, res: Response, next: Ne
 export const getPatients = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { page = '1', limit = '20' } = req.query;
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
     const patients = await Patient.find()
       .populate('user', 'name email avatar phone isActive createdAt')
@@ -173,8 +183,8 @@ export const getPatients = async (req: AuthRequest, res: Response, next: NextFun
 export const getAllReviews = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { page = '1', limit = '50' } = req.query;
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 50, 1), 100);
 
     const reviews = await Review.find()
       .populate({ path: 'patient', populate: { path: 'user', select: 'name avatar' } })
@@ -198,11 +208,11 @@ export const getAllReviews = async (req: AuthRequest, res: Response, next: NextF
 export const getAllUsers = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { page = '1', limit = '50', role, search } = req.query;
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 50, 1), 100);
     const query: any = {};
     if (role) query.role = role;
-    if (search) query.name = { $regex: search, $options: 'i' };
+    if (search) query.name = { $regex: escapeRegex(String(search)), $options: 'i' };
 
     const users = await User.find(query)
       .sort({ createdAt: -1 })
@@ -270,7 +280,7 @@ export const getSystemSettings = async (req: AuthRequest, res: Response, next: N
     if (!settings) {
       settings = await SystemSettings.create({ whatsappNumber: '201095673814' });
     }
-    res.json({ success: true, settings });
+    res.json({ success: true, settings: maskSettings(settings) });
   } catch (error) {
     next(error);
   }
@@ -285,14 +295,16 @@ export const updateSystemSettings = async (req: AuthRequest, res: Response, next
     }
     if (whatsappNumber !== undefined) settings.whatsappNumber = whatsappNumber;
     if (whatsappBusinessId !== undefined) settings.whatsappBusinessId = whatsappBusinessId;
-    if (whatsappToken !== undefined) settings.whatsappToken = whatsappToken;
+    // An empty value means "leave the stored token alone"; the form never
+    // receives the current token back, so it cannot round-trip it.
+    if (typeof whatsappToken === 'string' && whatsappToken.trim() !== '') settings.whatsappToken = whatsappToken;
     settings.updatedBy = req.user?.id as any;
     settings.updatedAt = new Date();
     await settings.save();
 
     invalidateCache();
 
-    res.json({ success: true, message: 'تم تحديث الإعدادات بنجاح', settings });
+    res.json({ success: true, message: 'تم تحديث الإعدادات بنجاح', settings: maskSettings(settings) });
   } catch (error) {
     next(error);
   }

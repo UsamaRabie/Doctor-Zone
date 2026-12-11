@@ -69,4 +69,16 @@ appointmentSchema.index({ doctor: 1, date: 1 });
 appointmentSchema.index({ patient: 1, date: 1 });
 appointmentSchema.index({ status: 1 });
 
+// One live booking per doctor per date per start time. Cancelled bookings are
+// left out so a freed slot can be booked again. This is the only thing that
+// actually closes the double-booking race; the check in the controller is just
+// the friendly fast path.
+appointmentSchema.index(
+  { doctor: 1, date: 1, startTime: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ['pending', 'confirmed', 'completed'] } },
+  }
+);
+
 export default mongoose.model<IAppointmentDocument>('Appointment', appointmentSchema);

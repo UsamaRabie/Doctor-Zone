@@ -86,8 +86,8 @@ export const createReview = async (req: AuthRequest, res: Response, next: NextFu
 export const getDoctorReviews = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { page = '1', limit = '10' } = req.query;
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 10, 1), 100);
 
     const reviews = await Review.find({ doctor: req.params.doctorId })
       .populate({
@@ -144,6 +144,15 @@ export const deleteReview = async (req: AuthRequest, res: Response, next: NextFu
     if (!review) {
       res.status(404).json({ message: 'التقييم غير موجود' });
       return;
+    }
+
+    // A patient can only delete their own review; an admin can delete any.
+    if (req.user?.role !== 'admin') {
+      const patient = await Patient.findOne({ user: req.user?.id }).select('_id');
+      if (!patient || review.patient.toString() !== patient._id.toString()) {
+        res.status(403).json({ message: 'ليس لديك صلاحية لحذف هذا التقييم' });
+        return;
+      }
     }
 
     await review.deleteOne();

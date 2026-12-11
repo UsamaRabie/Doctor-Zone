@@ -19,6 +19,8 @@ const fileStorage = new CloudinaryStorage({
       folder: 'doctors-zone/lab-results',
       allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx'],
       resource_type: isRaw ? 'raw' : 'image',
+      // Medical files are private: only a signed URL opens them.
+      type: 'authenticated',
     };
   },
 });

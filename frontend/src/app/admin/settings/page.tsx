@@ -28,6 +28,7 @@ export default function AdminSettingsPage() {
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [whatsappBusinessId, setWhatsappBusinessId] = useState('');
   const [whatsappToken, setWhatsappToken] = useState('');
+  const [whatsappTokenSet, setWhatsappTokenSet] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(true);
 
   useEffect(() => {
@@ -55,7 +56,9 @@ export default function AdminSettingsPage() {
       if (s) {
         setWhatsappNumber(s.whatsappNumber || '');
         setWhatsappBusinessId(s.whatsappBusinessId || '');
-        setWhatsappToken(s.whatsappToken || '');
+        // The API never returns the token itself, only whether one is stored.
+        setWhatsappToken('');
+        setWhatsappTokenSet(!!s.whatsappTokenSet);
       }
     } catch (e) { console.error(e); }
     finally { setSettingsLoading(false); }
@@ -114,8 +117,13 @@ export default function AdminSettingsPage() {
   const handleSaveWhatsApp = async () => {
     setSettingsLoading(true);
     try {
-      await adminApi.updateSettings({ whatsappNumber, whatsappBusinessId, whatsappToken });
+      await adminApi.updateSettings({
+        whatsappNumber,
+        whatsappBusinessId,
+        ...(whatsappToken.trim() ? { whatsappToken: whatsappToken.trim() } : {}),
+      });
       toast.success('تم تحديث إعدادات الواتساب بنجاح');
+      loadSettings();
     } catch (e) { console.error(e); toast.error('حدث خطأ'); }
     finally { setSettingsLoading(false); }
   };
@@ -210,7 +218,7 @@ export default function AdminSettingsPage() {
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">WhatsApp Token (اختياري)</label>
-              <Input value={whatsappToken} onChange={(e) => setWhatsappToken(e.target.value)} placeholder="توكن الوصول" dir="ltr" type="password" />
+              <Input value={whatsappToken} onChange={(e) => setWhatsappToken(e.target.value)} placeholder={whatsappTokenSet ? 'محفوظ بالفعل — اكتب توكن جديد لتغييره' : 'توكن الوصول'} dir="ltr" type="password" />
               <p className="text-xs text-muted-foreground mt-1">لو مش هتضيف Business ID و Token، الرسايل هتتسجل في الـ console بس</p>
             </div>
             <Button onClick={handleSaveWhatsApp} disabled={settingsLoading}>

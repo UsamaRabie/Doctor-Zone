@@ -36,6 +36,7 @@ export interface IDoctorDocument extends Document {
   totalPatients: number;
   totalAppointments: number;
   totalEarnings: number;
+  slotsSyncedOn?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -117,6 +118,7 @@ const doctorSchema = new Schema<IDoctorDocument>(
     totalPatients: { type: Number, default: 0 },
     totalAppointments: { type: Number, default: 0 },
     totalEarnings: { type: Number, default: 0 },
+    slotsSyncedOn: { type: Date },
   },
   {
     timestamps: true,

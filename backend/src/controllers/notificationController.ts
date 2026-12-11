@@ -5,8 +5,8 @@ import { AuthRequest } from '../types';
 export const getNotifications = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { page = '1', limit = '50' } = req.query;
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 50, 1), 100);
 
     const notifications = await Notification.find({ user: req.user?.id })
       .sort({ createdAt: -1 })
@@ -33,7 +33,7 @@ export const getNotifications = async (req: AuthRequest, res: Response, next: Ne
 
 export const markAsRead = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const notification = await Notification.findById(req.params.id);
+    const notification = await Notification.findOne({ _id: req.params.id, user: req.user?.id });
     if (!notification) {
       res.status(404).json({ message: 'الإشعار غير موجود' });
       return;

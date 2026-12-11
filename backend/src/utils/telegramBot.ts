@@ -9,6 +9,14 @@ import { emitNotification } from './socket';
 
 const TELEGRAM_API = 'https://api.telegram.org/bot';
 
+// Telegram messages are sent with parse_mode HTML, so anything a user controls
+// (names, reasons, treatments) has to be escaped or it becomes markup.
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
 let botToken: string;
 let botUsername: string;
 let pollingOffset = 0;
@@ -85,13 +93,13 @@ export const sendAppointmentBookedMessage = async (chatId: number, appointment: 
   const text = [
     `✅ <b>تم حجز موعد جديد</b>`,
     ``,
-    `👨‍⚕️ <b>الطبيب:</b> د. ${doctorName}`,
-    `👤 <b>المريض:</b> ${patientName}`,
+    `👨‍⚕️ <b>الطبيب:</b> د. ${escapeHtml(doctorName)}`,
+    `👤 <b>المريض:</b> ${escapeHtml(patientName)}`,
     `📅 <b>التاريخ:</b> ${formattedDate}`,
     `🕐 <b>الوقت:</b> ${timeStr}`,
     `🔢 <b>رقم ال排队:</b> ${appointment.queueNumber || '—'}`,
     `💰 <b>التكلفة:</b> ${appointment.amount} ر.س`,
-    appointment.reason ? `📝 <b>السبب:</b> ${appointment.reason}` : '',
+    appointment.reason ? `📝 <b>السبب:</b> ${escapeHtml(appointment.reason)}` : '',
   ].filter(Boolean).join('\n');
 
   const keyboard = {
@@ -113,7 +121,7 @@ export const sendQueueUpdateMessage = async (chatId: number, queueNumber: number
   const text = [
     `🔢 <b>تحديث رقم ال排队</b>`,
     ``,
-    `👨‍⚕️ <b>الطبيب:</b> د. ${doctorName}`,
+    `👨‍⚕️ <b>الطبيب:</b> د. ${escapeHtml(doctorName)}`,
     `📅 <b>التاريخ:</b> ${formattedDate}`,
     `📌 <b>دورك الحالي:</b> رقم ${queueNumber}`,
   ].join('\n');
@@ -126,11 +134,11 @@ export const sendTreatmentMessage = async (chatId: number, doctorName: string, d
   const text = [
     `💊 <b>تم تسجيل علاجك</b>`,
     ``,
-    `👨‍⚕️ <b>الطبيب:</b> د. ${doctorName}`,
+    `👨‍⚕️ <b>الطبيب:</b> د. ${escapeHtml(doctorName)}`,
     `📅 <b>التاريخ:</b> ${formattedDate}`,
     ``,
     `📋 <b>العلاج:</b>`,
-    treatment,
+    escapeHtml(treatment),
   ].join('\n');
 
   await sendTelegramMessage(chatId, text);
@@ -141,7 +149,7 @@ export const sendAppointmentCompletedMessage = async (chatId: number, doctorName
   const text = [
     `✅ <b>تم اكتمال الكشف بنجاح</b>`,
     ``,
-    `👨‍⚕️ <b>الطبيب:</b> د. ${doctorName}`,
+    `👨‍⚕️ <b>الطبيب:</b> د. ${escapeHtml(doctorName)}`,
     `📅 <b>التاريخ:</b> ${formattedDate}`,
     ``,
     `نتمنى لكم صحة وعافية 🌿`,
@@ -305,8 +313,8 @@ const handleMessage = async (message: any) => {
     }
     await sendTelegramMessage(chatId,
       `✅ <b>حسابك مرتبط</b>\n\n` +
-      `👤 الاسم: ${user.name}\n` +
-      `📧 البريد: ${user.email}\n` +
+      `👤 الاسم: ${escapeHtml(user.name)}\n` +
+      `📧 البريد: ${escapeHtml(user.email)}\n` +
       `🔗 تم الربط: ${user.telegramLinkedAt ? new Date(user.telegramLinkedAt).toLocaleDateString('ar-SA') : '—'}`
     );
   }

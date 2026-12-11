@@ -2,14 +2,16 @@ import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { authApi } from '@/lib/api';
 import { IUser } from '@/types';
 
-const setCookie = (token: string) => {
-  if (typeof document !== 'undefined')
-    document.cookie = `token=${token}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
+const setCookie = (token: string, role?: string) => {
+  if (typeof document === 'undefined') return;
+  document.cookie = `token=${token}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
+  if (role) document.cookie = `role=${role}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
 };
 
 const clearCookie = () => {
-  if (typeof document !== 'undefined')
-    document.cookie = 'token=; path=/; max-age=0; SameSite=Lax';
+  if (typeof document === 'undefined') return;
+  document.cookie = 'token=; path=/; max-age=0; SameSite=Lax';
+  document.cookie = 'role=; path=/; max-age=0; SameSite=Lax';
 };
 
 interface AuthState {
@@ -103,7 +105,7 @@ const authSlice = createSlice({
         state.token = action.payload.token;
         localStorage.setItem('token', action.payload.token);
         localStorage.setItem('user', JSON.stringify(action.payload.user));
-        setCookie(action.payload.token);
+        setCookie(action.payload.token, action.payload.user?.role);
       })
       .addCase(login.rejected, (state, action) => {
         state.loading = false;
@@ -116,7 +118,7 @@ const authSlice = createSlice({
         state.token = action.payload.token;
         localStorage.setItem('token', action.payload.token);
         localStorage.setItem('user', JSON.stringify(action.payload.user));
-        setCookie(action.payload.token);
+        setCookie(action.payload.token, action.payload.user?.role);
       })
       .addCase(register.rejected, (state, action) => {
         state.loading = false;
@@ -129,7 +131,7 @@ const authSlice = createSlice({
         state.token = action.payload.token;
         localStorage.setItem('token', action.payload.token);
         localStorage.setItem('user', JSON.stringify(action.payload.user));
-        setCookie(action.payload.token);
+        setCookie(action.payload.token, action.payload.user?.role);
       })
       .addCase(googleAuth.rejected, (state, action) => {
         state.loading = false;

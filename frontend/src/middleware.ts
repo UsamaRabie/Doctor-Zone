@@ -21,6 +21,12 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // The admin area is only for admin accounts. This is a redirect for the UI;
+  // every admin API call is still checked on the server.
+  if (pathname.startsWith('/admin') && request.cookies.get('role')?.value !== 'admin') {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
+  }
+
   if (token && (pathname === '/login' || pathname === '/register' || pathname === '/forgot-password')) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }

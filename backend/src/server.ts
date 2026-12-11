@@ -1,9 +1,12 @@
+import './config/env';
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
-import dotenv from 'dotenv';
 import http from 'http';
+import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
+import { JWT_SECRET, FRONTEND_URL, PORT, IS_PRODUCTION } from './config/env';
+import { createRateLimiter } from './middleware/rateLimit';
 import connectDB from './config/database';
 import configureCloudinary from './config/cloudinary';
 import { errorHandler, notFound } from './middleware/errorHandler';
@@ -20,23 +23,25 @@ import patientRoutes from './routes/patients';
 import telegramRoutes from './routes/telegram';
 import { initializeBot } from './utils/telegramBot';
 
-dotenv.config();
-
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: FRONTEND_URL,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
   },
 });
 
 setIO(io);
 
-app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:3000', credentials: true }));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(morgan('dev'));
+app.use(cors({ origin: FRONTEND_URL, credentials: true }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(morgan(IS_PRODUCTION ? 'combined' : 'dev'));
+
+// Login, register and Google sign-in are the only unauthenticated writes, so
+// they are the ones that need a throttle.
+app.use('/api/auth', createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20 }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/doctors', doctorRoutes);
@@ -55,36 +60,55 @@ app.get('/api/health', (req, res) => {
 app.use(notFound);
 app.use(errorHandler);
 
-io.on('connection', (socket) => {
-  console.log('New client connected:', socket.id);
+// Every socket has to present the same JWT the API accepts. The room a socket
+// listens in comes from that token, never from anything the client sends.
+io.use((socket, next) => {
+  const token = (socket.handshake.auth as { token?: string } | undefined)?.token;
+  if (!token) {
+    next(new Error('unauthorized'));
+    return;
+  }
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET) as { id: string };
+    socket.data.userId = decoded.id;
+    next();
+  } catch {
+    next(new Error('unauthorized'));
+  }
+});
 
-  socket.on('join', (userId: string) => {
+io.on('connection', (socket) => {
+  const userId = socket.data.userId as string;
+
+  // The socket only ever listens on its own user's room.
+  socket.join(userId);
+
+  socket.on('join', () => {
     socket.join(userId);
-    console.log(`User ${userId} joined room`);
   });
 
   socket.on('sendMessage', (data) => {
-    io.to(data.receiverId).emit('newMessage', data);
+    const receiverId = typeof data?.receiverId === 'string' ? data.receiverId : '';
+    if (!receiverId) return;
+    io.to(receiverId).emit('newMessage', { ...data, senderId: userId, receiverId });
   });
 
-  socket.on('typing', (data: { receiverId: string; senderId: string }) => {
-    io.to(data.receiverId).emit('typing', { userId: data.senderId });
+  socket.on('typing', (data) => {
+    const receiverId = typeof data?.receiverId === 'string' ? data.receiverId : '';
+    if (!receiverId) return;
+    io.to(receiverId).emit('typing', { userId });
   });
 
-  socket.on('stopTyping', (data: { receiverId: string; senderId: string }) => {
-    io.to(data.receiverId).emit('stopTyping', { userId: data.senderId });
-  });
-
-  socket.on('notification', (data) => {
-    io.to(data.userId).emit('newNotification', data);
+  socket.on('stopTyping', (data) => {
+    const receiverId = typeof data?.receiverId === 'string' ? data.receiverId : '';
+    if (!receiverId) return;
+    io.to(receiverId).emit('stopTyping', { userId });
   });
 
   socket.on('disconnect', () => {
     console.log('Client disconnected:', socket.id);
   });
 });
-
-const PORT = process.env.PORT || 5000;
 
 import { startReminderScheduler } from './utils/reminderScheduler';
 

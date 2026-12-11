@@ -106,17 +106,25 @@ npm install
 
 ### Environment Variables
 
+Copy `backend/.env.example` to `backend/.env` and fill it in. The server now refuses
+to start if `MONGODB_URI` or `JWT_SECRET` is missing, instead of falling back to a
+built-in secret.
+
 **backend/.env**
 ```env
 PORT=5000
+NODE_ENV=development
+TZ=Africa/Cairo
 MONGODB_URI=mongodb+srv://<user>:<pass>@cluster.mongodb.net/doctors-zone
-JWT_SECRET=your_jwt_secret
+JWT_SECRET=<openssl rand -hex 32>
 JWT_EXPIRE=30d
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
 GOOGLE_CLIENT_ID=your_google_client_id
 FRONTEND_URL=http://localhost:3000
+SEED_ADMIN_EMAIL=admin@test.com
+SEED_ADMIN_PASSWORD=<pick your own>
 ```
 
 **frontend/.env.local**
@@ -135,7 +143,28 @@ npx tsx src/seed.ts
 Creates:
 - 10 doctors (pass: `123456`)
 - 1 patient: `patient@test.com` (pass: `123456`)
-- 1 admin: `admin@test.com` (pass: `123456`)
+- 1 admin: `SEED_ADMIN_EMAIL` (default `admin@test.com`) with the password from
+  `SEED_ADMIN_PASSWORD`
+
+The admin password is no longer written in the source. If `SEED_ADMIN_PASSWORD`
+is empty the seeder uses a development-only default and warns; with
+`NODE_ENV=production` it refuses to run at all. Seeding never changes the
+password of an admin that already exists, so running it again cannot lock you
+out of an account you already changed.
+
+### Security notes
+
+- `JWT_SECRET` has no fallback. Missing it is a startup error.
+- Self sign-up can only create `patient` and `doctor` accounts. Admin accounts
+  come from the seed script only.
+- Socket.io connections must present the same JWT as the API; the room a socket
+  listens in comes from the token, not from the client.
+- Appointments can only be changed by the doctor on them, the patient on them,
+  or an admin, and a booking is unique per doctor, date and start time at the
+  database level.
+- Lab files are uploaded to Cloudinary as authenticated assets and are served
+  through signed URLs.
+- `/api/auth/*` is rate limited to 20 requests per 15 minutes per IP.
 
 ### Run
 

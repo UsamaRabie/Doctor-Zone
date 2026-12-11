@@ -10,7 +10,10 @@ export const getSocket = (): Socket | null => socket;
 
 export const connectSocket = (userId: string): Socket => {
   if (socket?.connected) return socket;
-  socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+  // The server authenticates the handshake with the same JWT the API uses and
+  // binds the socket to that user, so the token travels with the connection.
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') || '' : '';
+  socket = io(SOCKET_URL, { auth: { token }, transports: ['websocket', 'polling'] });
   socket.on('connect', () => {
     socket?.emit('join', userId);
   });

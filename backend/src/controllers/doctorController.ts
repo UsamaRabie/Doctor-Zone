@@ -6,6 +6,12 @@ import Review from '../models/Review';
 import { AuthRequest } from '../types';
 import { analyzeSymptomsWithAI, getLocalSpecialties, SPECIALTY_SYNONYMS } from '../utils/gemini';
 
+const SORTABLE_FIELDS = ['rating', 'consultationFee', 'experience', 'totalReviews', 'createdAt'];
+
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const DISCLAIMER = 'هذا اقتراح للتخصص المناسب وليس تشخيصاً طبياً. يرجى مراجعة الطبيب للتشخيص.';
+
 export const getDoctors = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const {
@@ -25,8 +31,8 @@ export const getDoctors = async (req: AuthRequest, res: Response, next: NextFunc
     const query: any = { isApproved: true };
 
     if (req.query.gender) query.gender = req.query.gender;
-    if (specialty) query.specialty = { $regex: specialty, $options: 'i' };
-    if (location) query.clinicLocation = { $regex: location, $options: 'i' };
+    if (specialty) query.specialty = { $regex: escapeRegex(String(specialty)), $options: 'i' };
+    if (location) query.clinicLocation = { $regex: escapeRegex(String(location)), $options: 'i' };
     if (minExperience || maxExperience) {
       query.experience = {};
       if (minExperience) query.experience.$gte = Number(minExperience);
@@ -39,29 +45,31 @@ export const getDoctors = async (req: AuthRequest, res: Response, next: NextFunc
     }
     if (minRating) query.rating = { $gte: Number(minRating) };
     if (search) {
-      const matchingUsers = await User.find({
-        $or: [
-          { name: { $regex: search, $options: 'i' } },
-          { email: { $regex: search, $options: 'i' } },
-        ],
-      }).select('_id');
+      const searchPattern = escapeRegex(String(search));
+      const matchingUsers = await User.find({ name: { $regex: searchPattern, $options: 'i' } }).select('_id');
       const userIds = matchingUsers.map((u) => u._id);
       query.$or = [
         { user: { $in: userIds } },
-        { specialty: { $regex: search, $options: 'i' } },
-        { clinicLocation: { $regex: search, $options: 'i' } },
-        { bio: { $regex: search, $options: 'i' } },
+        { specialty: { $regex: searchPattern, $options: 'i' } },
+        { clinicLocation: { $regex: searchPattern, $options: 'i' } },
+        { bio: { $regex: searchPattern, $options: 'i' } },
       ];
     }
 
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 12, 1), 50);
     const skip = (pageNum - 1) * limitNum;
+
+    // Only known fields can be sorted on, so the query string cannot pick an
+    // arbitrary field or direction.
+    const requestedSort = typeof sort === 'string' ? sort : '';
+    const sortField = requestedSort.replace(/^-/, '');
+    const sortBy = SORTABLE_FIELDS.includes(sortField) ? requestedSort : '-rating';
 
     const [doctors, total] = await Promise.all([
       Doctor.find(query)
         .populate('user', 'name email avatar')
-        .sort(sort as string)
+        .sort(sortBy)
         .skip(skip)
         .limit(limitNum),
       Doctor.countDocuments(query),
@@ -103,8 +111,16 @@ export const getMyDoctorProfile = async (req: AuthRequest, res: Response, next: 
   }
 };
 
-async function ensureUpcomingSlots(doctor: any) {
+async function ensureUpcomingSlots(doctor: any, force = false) {
+  // Generating slots writes to the doctor document, so it does not run on every
+  // page view: only when the window has gone stale or a schedule change asks
+  // for it explicitly.
+  const syncedAt = doctor.slotsSyncedOn ? new Date(doctor.slotsSyncedOn).getTime() : 0;
+  const stale = !syncedAt || Date.now() - syncedAt > 6 * 60 * 60 * 1000;
+  if (!force && !stale) return;
+
   const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const dayIndexMap: Record<string, number> = {
     saturday: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5,
   };
@@ -154,7 +170,8 @@ async function ensureUpcomingSlots(doctor: any) {
         const min = m % 60;
         const timeStr = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 
-        const isBlockedTime = (wh.blockedSlots || []).includes(timeStr);
+        const blockedSlots: string[] = wh.blockedSlots || [];
+        const isBlockedTime = blockedSlots.includes(timeStr) || blockedSlots.includes(`${ds}_${timeStr}`);
         if (isBlockedTime) continue;
 
         const hasBookedOrBlocked = (wh.slots || []).some(
@@ -191,16 +208,15 @@ async function ensureUpcomingSlots(doctor: any) {
       }
     }
   }
-  if (modified) {
-    doctor.markModified('workingHours');
-    await doctor.save();
-  }
+  doctor.slotsSyncedOn = new Date();
+  if (modified) doctor.markModified('workingHours');
+  await doctor.save();
 }
 
 export const getDoctorById = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const doctor = await Doctor.findById(req.params.id)
-      .populate('user', 'name email avatar phone')
+      .populate('user', 'name avatar')
       .populate({
         path: 'reviews',
         model: 'Review',
@@ -228,9 +244,13 @@ export const updateDoctorProfile = async (req: AuthRequest, res: Response, next:
       return;
     }
 
+    // `workingHours` is deliberately not updatable here: schedule changes go
+    // through the slot endpoints, which keep booked flags and blocked times
+    // consistent. Accepting the whole array let a doctor wipe other patients'
+    // bookings.
     const updateFields = [
       'specialty', 'qualifications', 'certifications', 'experience',
-      'bio', 'clinicLocation', 'consultationFee', 'slotDuration', 'workingHours',
+      'bio', 'clinicLocation', 'consultationFee', 'slotDuration',
     ];
 
     let slotDurationChanged = false;
@@ -284,8 +304,8 @@ export const getDoctorAppointments = async (req: AuthRequest, res: Response, nex
     if (status) query.status = status;
     if (date) query.date = new Date(date as string);
 
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
     const appointments = await Appointment.find(query)
       .populate({
@@ -638,12 +658,12 @@ export const deleteTimeSlot = async (req: AuthRequest, res: Response, next: Next
       return;
     }
 
-    const blockedTime = slot.startTime;
+    const blockedKey = `${new Date(slot.date).toDateString()}_${slot.startTime}`;
 
     (wd.slots as any).pull(slot._id);
     if (!wd.blockedSlots) wd.blockedSlots = [];
-    if (!wd.blockedSlots.includes(blockedTime)) {
-      wd.blockedSlots.push(blockedTime);
+    if (!wd.blockedSlots.includes(blockedKey)) {
+      wd.blockedSlots.push(blockedKey);
     }
 
     doctor.markModified(`workingHours.${workingDayIdx}`);
@@ -697,7 +717,8 @@ export const saveWorkingDays = async (req: AuthRequest, res: Response, next: Nex
 
     if (slotDuration) doctor.slotDuration = slotDuration;
 
-    await ensureUpcomingSlots(doctor);
+    // The schedule just changed, so the rolling slot window is regenerated now.
+    await ensureUpcomingSlots(doctor, true);
 
     res.json({ success: true, workingHours: doctor.workingHours, slotDuration: doctor.slotDuration });
   } catch (error) { next(error); }
@@ -742,11 +763,11 @@ export const smartSearch = async (req: AuthRequest, res: Response, next: NextFun
       const doctors = await Doctor.find({ isApproved: true })
         .populate('user', 'name email avatar')
         .limit(20);
-      res.json({ success: true, suggestions: [], doctors, message: 'لم نتمكن من تحديد التخصص بدقة، إليك جميع الأطباء المتاحين' });
+      res.json({ success: true, suggestions: [], doctors, message: 'لم نتمكن من تحديد التخصص بدقة، إليك جميع الأطباء المتاحين', disclaimer: DISCLAIMER });
       return;
     }
 
-    const limit = Number(req.query.limit) || 12;
+    const limit = Math.min(Math.max(Number(req.query.limit) || 12, 1), 50);
 
     const specialtyNames = SPECIALTY_SYNONYMS[detectedSpecialty] || [detectedSpecialty];
     const doctors = await Doctor.find({
@@ -764,6 +785,7 @@ export const smartSearch = async (req: AuthRequest, res: Response, next: NextFun
       suggestions: getLocalSpecialties().map((s) => ({ specialty: s, score: s === detectedSpecialty ? 10 : 0 })),
       detectedSpecialty,
       doctors,
+      disclaimer: DISCLAIMER,
       message: isAI
         ? `🧠 الذكاء الاصطناعي يحلل الأعراض... بناءً على ذلك نوصي بتخصص: ${detectedSpecialty}`
         : `بناءً على الأعراض التي أدخلتها، نوصي بتخصص: ${detectedSpecialty}`,

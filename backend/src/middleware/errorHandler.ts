@@ -28,6 +28,13 @@ export const errorHandler = (err: AppError, req: Request, res: Response, next: N
     message = 'معرّف غير صالح';
   }
 
+  // A 500 must not hand the caller the internal message; those are logged for
+  // the developer and replaced with a plain one.
+  if (statusCode >= 500) {
+    console.error('[error]', req.method, req.originalUrl, err);
+    message = 'حدث خطأ في الخادم، يرجى المحاولة مرة أخرى';
+  }
+
   res.status(statusCode).json({
     success: false,
     message,

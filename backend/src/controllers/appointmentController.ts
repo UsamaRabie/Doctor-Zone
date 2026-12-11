@@ -14,6 +14,8 @@ import {
 } from '../utils/emailTemplates';
 import { sendAppointmentBookedMessage, sendQueueUpdateMessage, sendTreatmentMessage, sendAppointmentCompletedMessage } from '../utils/telegramBot';
 
+const APPOINTMENT_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
+
 export const bookAppointment = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { doctorId, date, startTime, endTime, reason, familyMemberId, familyMemberName, familyMemberRelation } = req.body;
@@ -69,20 +71,34 @@ export const bookAppointment = async (req: AuthRequest, res: Response, next: Nex
       return;
     }
 
-    const appointment = await Appointment.create({
-      doctor: doctorId,
-      patient: patient._id,
-      familyMemberId,
-      familyMemberName,
-      familyMemberRelation,
-      date: new Date(date),
-      startTime,
-      endTime,
-      reason,
-      amount: doctor.consultationFee,
-      status: 'pending',
-      queueNumber: 0,
-    });
+    let appointment;
+    try {
+      appointment = await Appointment.create({
+        doctor: doctorId,
+        patient: patient._id,
+        familyMemberId,
+        familyMemberName,
+        familyMemberRelation,
+        date: new Date(date),
+        startTime,
+        // The slot owns the end time, so a client cannot book a longer visit
+        // than the doctor defined.
+        endTime: slot.endTime || endTime,
+        reason,
+        amount: doctor.consultationFee,
+        status: 'pending',
+        queueNumber: 0,
+      });
+    } catch (error: any) {
+      // The unique index on (doctor, date, startTime) is what actually stops two
+      // patients taking the same slot in the same moment; the check above is
+      // only the friendly path.
+      if (error?.code === 11000) {
+        res.status(400).json({ message: 'هذا الموعد محجوز مسبقاً' });
+        return;
+      }
+      throw error;
+    }
 
     const allToday = await Appointment.find({
       doctor: doctorId,
@@ -149,6 +165,11 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
   try {
     const { status, cancellationReason } = req.body;
 
+    if (!APPOINTMENT_STATUSES.includes(status)) {
+      res.status(400).json({ message: 'حالة الموعد غير صحيحة' });
+      return;
+    }
+
     const appointment = await Appointment.findById(req.params.id)
       .populate({ path: 'doctor', populate: { path: 'user', select: 'name email' } })
       .populate({ path: 'patient', populate: { path: 'user', select: 'name email phone telegramChatId' } });
@@ -163,6 +184,36 @@ export const updateAppointmentStatus = async (req: AuthRequest, res: Response, n
 
     if (!doctor || !patient) {
       res.status(404).json({ message: 'بيانات غير كاملة' });
+      return;
+    }
+
+    // Only the doctor on the appointment, the patient on it, or an admin may
+    // change it, and each of them only within the transitions their role owns.
+    const isOwnerDoctor = doctor.user.toString() === req.user?.id;
+    const isOwnerPatient = patient.user.toString() === req.user?.id;
+    const callerRole = req.user?.role;
+
+    if (callerRole !== 'admin' && !isOwnerDoctor && !isOwnerPatient) {
+      res.status(403).json({ message: 'ليس لديك صلاحية لتغيير هذا الموعد' });
+      return;
+    }
+
+    const allowedStatuses = callerRole === 'admin'
+      ? APPOINTMENT_STATUSES
+      : isOwnerDoctor
+        ? ['confirmed', 'completed', 'cancelled']
+        : ['cancelled'];
+
+    if (!allowedStatuses.includes(status)) {
+      res.status(403).json({ message: 'ليس لديك صلاحية لهذا التغيير' });
+      return;
+    }
+
+    // Repeating the same change must not repeat its side effects (emails,
+    // earnings, notifications), so an appointment already in that state is a
+    // no-op.
+    if (appointment.status === status) {
+      res.json({ success: true, appointment });
       return;
     }
 
@@ -304,8 +355,8 @@ export const getPatientAppointments = async (req: AuthRequest, res: Response, ne
 
     if (status) query.status = status;
 
-    const pageNum = Number(page);
-    const limitNum = Number(limit);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
     const appointments = await Appointment.find(query)
       .populate({
@@ -339,6 +390,16 @@ export const cancelAppointment = async (req: AuthRequest, res: Response, next: N
 
     if (appointment.status === 'completed' || appointment.status === 'cancelled') {
       res.status(400).json({ message: 'لا يمكن إلغاء هذا الموعد' });
+      return;
+    }
+
+    const ownerDoctor = await Doctor.findById(appointment.doctor).select('user');
+    const ownerPatient = await Patient.findById(appointment.patient).select('user');
+    const isOwnerDoctor = ownerDoctor?.user.toString() === req.user?.id;
+    const isOwnerPatient = ownerPatient?.user.toString() === req.user?.id;
+
+    if (req.user?.role !== 'admin' && !isOwnerDoctor && !isOwnerPatient) {
+      res.status(403).json({ message: 'ليس لديك صلاحية لإلغاء هذا الموعد' });
       return;
     }
 
@@ -433,8 +494,12 @@ export const addTreatment = async (req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
+    const wasCompleted = appointment.status === 'completed';
+
     appointment.treatment = req.body.treatment;
-    appointment.status = req.body.markCompleted ? 'completed' : appointment.status;
+    if (req.body.markCompleted && !wasCompleted) {
+      appointment.status = 'completed';
+    }
     await appointment.save();
 
     const patientUser = (appointment.patient as any)?.user;
@@ -453,8 +518,12 @@ export const addTreatment = async (req: AuthRequest, res: Response, next: NextFu
       sendTreatmentMessage(patientUser.telegramChatId, doctorUser.name, new Date(appointment.date), req.body.treatment);
     }
 
-    if (req.body.markCompleted) {
+    if (req.body.markCompleted && !wasCompleted) {
+      // Same bookkeeping as completing an appointment from the schedule, and
+      // only once per appointment.
       doctor.totalAppointments += 1;
+      doctor.totalEarnings += appointment.amount;
+      doctor.totalPatients = await Appointment.distinct('patient', { doctor: doctor._id }).then((p) => p.length);
       await doctor.save();
     }
 
@@ -490,13 +559,8 @@ export const getQueueInfo = async (req: AuthRequest, res: Response, next: NextFu
 
     const completedCount = todayAppointments.filter((a) => a.status === 'completed').length;
 
-    const appointments = todayAppointments.map((a, i) => ({
-      id: a._id,
-      queueNumber: i + 1,
-      status: a.status,
-      startTime: a.startTime,
-    }));
-
+    // Only this patient's own position is theirs to see; the rest of the day's
+    // appointments stay private.
     res.json({
       success: true,
       queue: {
@@ -504,7 +568,6 @@ export const getQueueInfo = async (req: AuthRequest, res: Response, next: NextFu
         completedSoFar: completedCount,
         myPosition: myAppointment ? todayAppointments.indexOf(myAppointment) + 1 : null,
         myQueueNumber: myAppointment ? todayAppointments.indexOf(myAppointment) + 1 : null,
-        appointments,
       },
     });
   } catch (error) {

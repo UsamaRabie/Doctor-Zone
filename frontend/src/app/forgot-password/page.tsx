@@ -10,6 +10,8 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
 
+  // The API has no password-reset endpoint yet, so the page says what actually
+  // happens instead of claiming a link was sent.
   const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); setSent(true); };
 
   return (
@@ -22,14 +24,14 @@ export default function ForgotPasswordPage() {
         <div className="bg-background rounded-2xl shadow-lg p-8">
           {sent ? (
             <div className="text-center space-y-4">
-              <CheckCircle className="h-16 w-16 text-green-500 mx-auto" />
-              <h2 className="text-xl font-semibold">تم إرسال رابط الاستعادة</h2>
-              <p className="text-muted-foreground">تم إرسال رابط استعادة كلمة المرور إلى {email}</p>
+              <CheckCircle className="h-16 w-16 text-amber-500 mx-auto" />
+              <h2 className="text-xl font-semibold">الاستعادة غير متاحة بعد</h2>
+              <p className="text-muted-foreground">لا يوجد حتى الآن إرسال تلقائي لرابط استعادة كلمة المرور. تواصل مع إدارة المنصة لتغيير كلمة مرور حسابك ({email}).</p>
               <Link href="/login"><Button variant="outline" className="mt-4">العودة لتسجيل الدخول</Button></Link>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
-              <p className="text-muted-foreground text-sm">أدخل بريدك الإلكتروني وسنرسل لك رابطاً لاستعادة كلمة المرور</p>
+              <p className="text-muted-foreground text-sm">أدخل بريدك الإلكتروني، وسنوضح لك الخطوة التالية</p>
               <Input label="البريد الإلكتروني" type="email" placeholder="example@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               <Button type="submit" className="w-full"><Mail className="h-4 w-4 ml-2" /> إرسال رابط الاستعادة</Button>
               <div className="text-center"><Link href="/login" className="text-sm text-primary hover:underline">العودة لتسجيل الدخول</Link></div>

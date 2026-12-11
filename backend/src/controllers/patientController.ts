@@ -1,4 +1,5 @@
 import { Response, NextFunction } from 'express';
+import { v2 as cloudinary } from 'cloudinary';
 import Patient from '../models/Patient';
 import Doctor from '../models/Doctor';
 import Appointment from '../models/Appointment';
@@ -143,6 +144,11 @@ export const addLabResult = async (req: AuthRequest, res: Response, next: NextFu
     if (!patient) { res.status(404).json({ message: 'المريض غير موجود' }); return; }
     const { memberIndex, name, file, notes, sharedWith, fileType } = req.body;
     if (!name || !file?.url) { res.status(400).json({ message: 'اسم التحليل ورابط الملف مطلوبان' }); return; }
+    // Only files this app uploaded are accepted, so a record cannot be pointed at
+    // an arbitrary external link.
+    let fileHost = '';
+    try { fileHost = new URL(String(file.url)).hostname; } catch { fileHost = ''; }
+    if (fileHost !== 'res.cloudinary.com') { res.status(400).json({ message: 'رابط الملف غير صالح، يرجى رفع الملف من خلال التطبيق' }); return; }
     const entry = { date: new Date(), name, file: { ...file, type: fileType || file.type || 'url' }, notes: notes || '', sharedWith: sharedWith || [] };
     if (!isNaN(memberIndex) && patient.familyMembers[memberIndex]) {
       patient.familyMembers[memberIndex].labResults.push(entry);
@@ -169,10 +175,25 @@ export const uploadLabResultFile = async (req: AuthRequest, res: Response, next:
   try {
     if (!req.file) { res.status(400).json({ message: 'الملف مطلوب' }); return; }
     const file = req.file as any;
+    // Lab files are stored as Cloudinary authenticated assets, so the only URL
+    // that opens one is a signed one. If signing is unavailable the raw path is
+    // returned instead, so an upload never fails.
+    let url = file.path;
+    try {
+      const publicId = file.filename || file.public_id;
+      if (publicId) {
+        url = cloudinary.url(publicId, {
+          type: 'authenticated',
+          resource_type: file.mimetype.startsWith('image/') ? 'image' : 'raw',
+          sign_url: true,
+          secure: true,
+        });
+      }
+    } catch { url = file.path; }
     res.json({
       success: true,
       file: {
-        url: file.path,
+        url,
         name: file.originalname,
         type: detectFileType(file.mimetype, file.originalname),
       },
@@ -239,6 +260,10 @@ export const getSharedPatientData = async (req: AuthRequest, res: Response, next
     if (!doctor) { res.status(403).json({ message: 'غير مصرح' }); return; }
     const patient = await Patient.findById(req.params.patientId).populate('user', 'name email avatar phone');
     if (!patient) { res.status(404).json({ message: 'المريض غير موجود' }); return; }
+    // A doctor only sees a patient they are actually treating. Without this any
+    // doctor could read any patient's file by walking the ids.
+    const hasAppointment = await Appointment.findOne({ doctor: doctor._id, patient: patient._id, status: { $in: ['confirmed', 'completed'] } }).select('_id');
+    if (!hasAppointment) { res.status(403).json({ message: 'ليس لديك موعد مع هذا المريض' }); return; }
     const doctorId = doctor._id;
     const filterShared = (entries: any[]) => entries.filter((e: any) => e.sharedWith?.some((s: any) => s.toString() === doctorId.toString()));
     res.json({

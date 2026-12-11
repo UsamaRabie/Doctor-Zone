@@ -41,9 +41,24 @@ const googleClient = new OAuth2Client(
   process.env.GOOGLE_CLIENT_SECRET || undefined,
 );
 
+// Public sign-up can only create these two roles. Admin accounts come from the
+// seed script or from an existing admin, never from this endpoint.
+const SELF_SIGNUP_ROLES = ['patient', 'doctor'];
+
 export const register = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { name, email, password, role } = req.body;
+
+    const requestedRole = typeof role === 'string' && role ? role : 'patient';
+    if (!SELF_SIGNUP_ROLES.includes(requestedRole)) {
+      res.status(400).json({ message: 'نوع الحساب غير مسموح' });
+      return;
+    }
+
+    if (!password || String(password).length < 6) {
+      res.status(400).json({ message: 'كلمة المرور يجب أن تكون على الأقل 6 أحرف' });
+      return;
+    }
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {
@@ -51,9 +66,9 @@ export const register = async (req: AuthRequest, res: Response, next: NextFuncti
       return;
     }
 
-    const user = await User.create({ name, email, password, role });
+    const user = await User.create({ name, email, password, role: requestedRole });
 
-    if (role === 'patient') {
+    if (user.role === 'patient') {
       await Patient.create({ user: user._id });
     } else if (role === 'doctor') {
       await Doctor.create({ user: user._id, workingHours: generateDefaultWorkingHours() });
@@ -138,13 +153,36 @@ export const googleAuth = async (req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
-    let user = await User.findOne({ email: payload.email });
+    if (!payload.email_verified) {
+      res.status(400).json({ message: 'بريد Google غير موثّق' });
+      return;
+    }
+
+    let user = await User.findOne({ email: payload.email }).select('+password');
 
     if (user) {
       if (!user.isActive) {
         res.status(403).json({ message: 'تم تعطيل الحساب. يرجى التواصل مع الإدارة' });
         return;
       }
+
+      // A Google sign-in may only enter an account that Google already owns.
+      // If the account was created with an email and password, Google cannot be
+      // used to enter it, otherwise whoever registered that address first would
+      // end up sharing the account with its real owner.
+      if (user.googleId && user.googleId !== payload.sub) {
+        res.status(403).json({ message: 'هذا البريد مرتبط بحساب Google آخر' });
+        return;
+      }
+      if (!user.googleId) {
+        if (user.password) {
+          res.status(403).json({ message: 'هذا البريد مسجل بكلمة مرور. يرجى تسجيل الدخول بكلمة المرور' });
+          return;
+        }
+        user.googleId = payload.sub;
+        await user.save();
+      }
+
       if (role && user.role !== role) {
         const roleLabel = role === 'doctor' ? 'طبيب' : 'مريض';
         res.status(403).json({ message: `لا يوجد حساب ${roleLabel} لهذا البريد الإلكتروني. لديك حساب ${user.role === 'doctor' ? 'طبيب' : 'مريض'} بهذا البريد.` });
@@ -158,13 +196,19 @@ export const googleAuth = async (req: AuthRequest, res: Response, next: NextFunc
         }
       }
     } else {
+      const requestedRole = typeof role === 'string' && role ? role : 'patient';
+      if (!SELF_SIGNUP_ROLES.includes(requestedRole)) {
+        res.status(400).json({ message: 'نوع الحساب غير مسموح' });
+        return;
+      }
+
       user = await User.create({
         name: payload.name || 'مستخدم جديد',
         email: payload.email,
         avatar: payload.picture,
         googleId: payload.sub,
         isVerified: true,
-        role: role || 'patient',
+        role: requestedRole,
       });
 
       if (user.role === 'patient') {
