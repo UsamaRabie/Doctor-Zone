@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { User, Send, Unlink, ExternalLink, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { User, Send, Unlink, ExternalLink, CheckCircle, XCircle, Loader2, Lock } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -31,6 +31,10 @@ export default function ProfilePage() {
   const [tgLoading, setTgLoading] = useState(false);
   const [tgLoadingUnlink, setTgLoadingUnlink] = useState(false);
   const [tgTestLoading, setTgTestLoading] = useState(false);
+
+  const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' });
+  const [pwLoading, setPwLoading] = useState(false);
+  const [pwMessage, setPwMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -118,6 +122,26 @@ export default function ProfilePage() {
     finally { setLoading(false); }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwMessage(null);
+    if (!pwForm.current) { setPwMessage({ type: 'error', text: 'اكتب كلمة المرور الحالية' }); return; }
+    if (pwForm.next.length < 6) { setPwMessage({ type: 'error', text: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل' }); return; }
+    if (pwForm.next !== pwForm.confirm) { setPwMessage({ type: 'error', text: 'كلمة المرور الجديدة غير متطابقة مع التأكيد' }); return; }
+    setPwLoading(true);
+    try {
+      const form = new FormData();
+      form.append('currentPassword', pwForm.current);
+      form.append('newPassword', pwForm.next);
+      await authApi.updateProfile(form);
+      setPwForm({ current: '', next: '', confirm: '' });
+      setPwMessage({ type: 'success', text: 'تم تغيير كلمة المرور بنجاح' });
+      toast.success('تم تغيير كلمة المرور بنجاح');
+    } catch (error: any) {
+      setPwMessage({ type: 'error', text: error.response?.data?.message || 'حدث خطأ أثناء تغيير كلمة المرور' });
+    } finally { setPwLoading(false); }
+  };
+
   const isDoctor = user?.role === 'doctor';
   const isPatient = user?.role === 'patient';
   const roleLabel: Record<string, string> = { patient: 'مريض', doctor: 'طبيب', assistant: 'مساعد', admin: 'مدير النظام' };
@@ -148,6 +172,31 @@ export default function ProfilePage() {
               {isPatient && (<><Input label="الحساسية (افصل بينها بفاصلة)" value={formData.allergies} onChange={(e) => setFormData({ ...formData, allergies: e.target.value })} placeholder="حساسية البنسلين، حساسية الصويا" /><div><label className="block text-sm font-medium mb-1.5">التاريخ المرضي</label><textarea className="w-full rounded-lg border border-input bg-background p-3 text-sm rtl-input min-h-[100px]" placeholder="اكتب تاريخك المرضي..." value={formData.medicalHistory} onChange={(e) => setFormData({ ...formData, medicalHistory: e.target.value })} /></div></>)}
               {isDoctor && (<><Input label="المؤهلات (افصل بينها بفاصلة)" value={formData.qualifications} onChange={(e) => setFormData({ ...formData, qualifications: e.target.value })} placeholder="بكالوريوس طب، ماجستير جراحة" /><Input label="الشهادات (افصل بينها بفاصلة)" value={formData.certifications} onChange={(e) => setFormData({ ...formData, certifications: e.target.value })} placeholder="البورد الأمريكي، الزمالة السعودية" /><div><label className="block text-sm font-medium mb-1.5">السيرة الذاتية</label><textarea className="w-full rounded-lg border border-input bg-background p-3 text-sm rtl-input min-h-[120px]" placeholder="اكتب سيرتك الذاتية..." value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} /></div></>)}
               <Button type="submit" className="w-full" loading={loading}>حفظ التغييرات</Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="h-5 w-5" />
+              تغيير كلمة المرور
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleChangePassword} className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Input label="كلمة المرور الحالية" type="password" value={pwForm.current} onChange={(e) => setPwForm({ ...pwForm, current: e.target.value })} placeholder="••••••" autoComplete="current-password" />
+                <div className="hidden md:block" />
+                <Input label="كلمة المرور الجديدة" type="password" value={pwForm.next} onChange={(e) => setPwForm({ ...pwForm, next: e.target.value })} placeholder="6 أحرف على الأقل" autoComplete="new-password" />
+                <Input label="تأكيد كلمة المرور الجديدة" type="password" value={pwForm.confirm} onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" />
+              </div>
+              {pwMessage && (
+                <p className={pwMessage.type === 'success' ? 'text-sm text-green-600 dark:text-green-400' : 'text-sm text-red-600 dark:text-red-400'}>
+                  {pwMessage.text}
+                </p>
+              )}
+              <Button type="submit" className="w-full" loading={pwLoading}>تغيير كلمة المرور</Button>
             </form>
           </CardContent>
         </Card>

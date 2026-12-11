@@ -287,7 +287,9 @@ export const getMe = async (req: AuthRequest, res: Response, next: NextFunction)
 export const updateProfile = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { name, phone, currentPassword, newPassword } = req.body;
-    const user = await User.findById(req.user?.id);
+    // `password` is select:false, so the current-password check needs it asked for
+    // explicitly; without this every change was refused as a wrong password.
+    const user = await User.findById(req.user?.id).select('+password');
 
     if (!user) {
       res.status(404).json({ message: 'المستخدم غير موجود' });
@@ -302,6 +304,12 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
       const isMatch = await user.comparePassword(currentPassword);
       if (!isMatch) {
         res.status(400).json({ message: 'كلمة المرور الحالية غير صحيحة' });
+        return;
+      }
+      // The same rule the form applies, so a short password is a clear refusal
+      // and not a validation error from the model.
+      if (String(newPassword).length < 6) {
+        res.status(400).json({ message: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل' });
         return;
       }
       user.password = newPassword;
