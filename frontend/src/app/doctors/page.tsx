@@ -17,7 +17,10 @@ import { specialties, formatPrice } from '@/lib/utils';
 import { IDoctor } from '@/types';
 
 export default function DoctorsPage() {
-  const { user } = useAppSelector((state) => state.auth);
+  const { user: authUser } = useAppSelector((state) => state.auth);
+  // The cards render each doctor's own populated user, so the patient check has
+  // to read the signed-in user, not that one.
+  const isPatient = authUser?.role === 'patient';
   const [favorites, setFavorites] = useState<string[]>([]);
   const [doctors, setDoctors] = useState<IDoctor[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,11 +37,11 @@ export default function DoctorsPage() {
 
   // The heart is a patient action; a visitor sees the list without it.
   useEffect(() => {
-    if (user?.role !== 'patient') return;
+    if (!isPatient) return;
     patientApi.getFavorites()
       .then((res) => setFavorites((res.data.doctors || []).map((d: any) => d._id)))
       .catch(() => {});
-  }, [user?.role]);
+  }, [isPatient]);
 
   const toggleFavorite = async (event: React.MouseEvent, doctorId: string) => {
     event.preventDefault();
@@ -113,7 +116,7 @@ export default function DoctorsPage() {
                 return (
                   <Link key={doctor._id} href={`/doctors/${doctor._id}`}>
                     <Card className="card-hover cursor-pointer h-full relative"><CardContent className="p-6">
-                      {user?.role === 'patient' && (
+                      {isPatient && (
                         <button
                           onClick={(e) => toggleFavorite(e, doctor._id)}
                           aria-label={favorites.includes(doctor._id) ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}

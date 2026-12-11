@@ -23,6 +23,16 @@ export const formatTime12h = (time: string): string => {
   return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 };
 
+/** File size for the upload fields: bytes, then kilobytes, then megabytes. */
+export const formatFileSize = (bytes?: number): string => {
+  const size = Number(bytes) || 0;
+  if (size < 1024) return `${size.toLocaleString('ar-EG')} بايت`;
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toLocaleString('ar-EG', { maximumFractionDigits: 1 })} كيلوبايت`;
+  }
+  return `${(size / (1024 * 1024)).toLocaleString('ar-EG', { maximumFractionDigits: 1 })} ميجابايت`;
+};
+
 export const formatPrice = (price: number): string => {
   // The clinic bills in Egyptian pounds, so the amount is formatted in Egyptian
   // Arabic with the EGP currency, not riyals.

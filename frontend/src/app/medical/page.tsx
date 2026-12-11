@@ -9,7 +9,7 @@ import { Modal } from '@/components/ui/modal';
 import { patientApi } from '@/lib/api';
 import { useAppSelector } from '@/hooks/redux';
 import { Plus, FileText, Beaker, Activity, Trash2, Upload, Link as LinkIcon, File, X, Eye, Download, ImageIcon, FileSpreadsheet, Stethoscope, Calendar } from 'lucide-react';
-import { formatArabicDate } from '@/lib/utils';
+import { formatArabicDate, formatFileSize } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 type Tab = 'history' | 'lab' | 'chronic' | 'treatment';
@@ -456,7 +456,7 @@ export default function MedicalPage() {
                   <div>
                     <File className="h-8 w-8 mx-auto mb-2 text-primary" />
                     <p className="text-sm font-medium">{labFile.name}</p>
-                    <p className="text-xs text-muted-foreground">{(labFile.size / 1024 / 1024).toFixed(1)} MB</p>
+                    <p className="text-xs text-muted-foreground">{formatFileSize(labFile.size)}</p>
                   </div>
                 ) : (
                   <div>
