@@ -180,6 +180,31 @@ ${specialtyList.join('، ')}
   }
 }
 
+// One name per specialty across the product. The short keys are what the
+// symptom matcher returns; the long names are what a doctor's profile stores
+// and what every screen shows.
+export const SPECIALTY_DISPLAY: Record<string, string> = {
+  'قلبية': 'قلب وأوعية دموية',
+  'جلدية': 'جلدية وتجميل',
+  'عظام': 'عظام ومفاصل',
+  'أطفال': 'أطفال وحديثي الولادة',
+  'نساء وتوليد': 'نساء وتوليد',
+  'عيون': 'عيون',
+  'أنف وأذن وحنجرة': 'أنف وأذن وحنجرة',
+  'باطنة': 'باطنة',
+  'نفسية': 'نفسية وعصبية',
+  'مخ وأعصاب': 'مخ وأعصاب',
+  'مسالك بولية': 'مسالك بولية',
+  'تغذية': 'تغذية',
+  'علاج طبيعي': 'علاج طبيعي',
+  'أسنان': 'أسنان',
+  'أورام': 'أورام',
+};
+
+export function canonicalSpecialty(name: string): string {
+  return SPECIALTY_DISPLAY[name] || name;
+}
+
 export function getLocalSpecialties(): string[] {
   return [...new Set(STEM_MAP.map((e) => e.specialty))];
 }

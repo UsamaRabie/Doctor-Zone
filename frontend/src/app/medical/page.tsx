@@ -69,7 +69,7 @@ function getFileIcon(type: string) {
 export default function MedicalPage() {
   const { user } = useAppSelector((state) => state.auth);
   const isPatient = user?.role === 'patient';
-  const [tab, setTab] = useState<Tab>('lab');
+  const [tab, setTab] = useState<Tab>('history');
   const [members, setMembers] = useState<any[]>([]);
   const [selectedMember, setSelectedMember] = useState<string>('');
   const [history, setHistory] = useState<any[]>([]);
@@ -87,6 +87,7 @@ export default function MedicalPage() {
   const [labFileUrl, setLabFileUrl] = useState('');
   const [labFileType, setLabFileType] = useState<'file' | 'drive' | 'url'>('file');
   const [labUploading, setLabUploading] = useState(false);
+  const [labUploadError, setLabUploadError] = useState('');
   const [uploadedFile, setUploadedFile] = useState<{ url: string; name: string; type: string } | null>(null);
   const [chronicForm, setChronicForm] = useState({ name: '', diagnosedDate: '', notes: '', reminderInterval: '' });
 
@@ -133,19 +134,28 @@ export default function MedicalPage() {
       setLabFile(file);
       setUploadedFile(null);
       setLabFileUrl('');
+      setLabUploadError('');
     }
   };
 
   const uploadCurrentFile = async () => {
     if (!labFile) return;
     setLabUploading(true);
+    setLabUploadError('');
     try {
       const fd = new FormData();
       fd.append('file', labFile);
       const res = await patientApi.uploadLabFile(fd);
       setUploadedFile(res.data.file);
       toast.success('تم رفع الملف');
-    } catch (e) { console.error(e); } finally {
+    } catch (e: any) {
+      console.error(e);
+      // The server message when there is one, otherwise say the upload failed
+      // and keep the file selected so the patient can try again.
+      const message = e?.response?.data?.message || 'تعذر رفع الملف. حاول مرة أخرى، أو أضف رابط الملف بدلاً من رفعه.';
+      setLabUploadError(message);
+      toast.error(message);
+    } finally {
       setLabUploading(false);
     }
   };
@@ -156,6 +166,7 @@ export default function MedicalPage() {
     setLabFileUrl('');
     setLabFileType('file');
     setUploadedFile(null);
+    setLabUploadError('');
   };
 
   const addLab = async () => {
@@ -223,11 +234,20 @@ export default function MedicalPage() {
       <div className="space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div><h1 className="text-3xl font-bold">ملفي الطبي</h1><p className="text-muted-foreground mt-1">متابعة تاريخك الصحي ونتائج التحاليل</p></div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <select value={selectedMember} onChange={(e) => setSelectedMember(e.target.value)} className="border rounded-lg px-3 py-2 text-sm bg-background">
               <option value="">بياناتي الشخصية</option>
               {members.map((m: any, i: number) => <option key={m._id} value={i}>{m.name}</option>)}
             </select>
+            {tab === 'history' && (
+              <Button onClick={() => setShowAddHistory(true)}><Plus className="h-4 w-4 ml-2" />إضافة سجل طبي</Button>
+            )}
+            {tab === 'chronic' && (
+              <Button onClick={() => setShowAddChronic(true)}><Plus className="h-4 w-4 ml-2" />إضافة مرض مزمن</Button>
+            )}
+            {tab === 'lab' && (
+              <Button onClick={() => setShowAddLab(true)}><Plus className="h-4 w-4 ml-2" />رفع تحليل</Button>
+            )}
           </div>
         </div>
 
@@ -241,7 +261,6 @@ export default function MedicalPage() {
 
         {tab === 'chronic' && (
           <div className="space-y-4">
-            <div className="flex justify-end"><Button onClick={() => setShowAddChronic(true)}><Plus className="h-4 w-4 ml-2" />إضافة مرض مزمن</Button></div>
             {chronic.length === 0 ? (
               <Card><CardContent className="py-12 text-center text-muted-foreground">لا توجد أمراض مزمنة مسجلة</CardContent></Card>
             ) : (
@@ -270,7 +289,6 @@ export default function MedicalPage() {
 
         {tab === 'history' && (
           <div className="space-y-4">
-            <div className="flex justify-end"><Button onClick={() => setShowAddHistory(true)}><Plus className="h-4 w-4 ml-2" />إضافة سجل</Button></div>
             {history.length === 0 ? (
               <Card><CardContent className="py-12 text-center text-muted-foreground">لا توجد سجلات طبية</CardContent></Card>
             ) : (
@@ -327,7 +345,6 @@ export default function MedicalPage() {
 
         {tab === 'lab' && (
           <div className="space-y-4">
-            <div className="flex justify-end"><Button onClick={() => setShowAddLab(true)}><Plus className="h-4 w-4 ml-2" />رفع تحليل</Button></div>
             {labResults.length === 0 ? (
               <Card><CardContent className="py-12 text-center text-muted-foreground">لا توجد تحاليل مرفوعة</CardContent></Card>
             ) : (
@@ -454,6 +471,10 @@ export default function MedicalPage() {
                 <Button onClick={uploadCurrentFile} loading={labUploading} className="w-full">
                   <Upload className="h-4 w-4 ml-2" />رفع الملف إلى الخادم
                 </Button>
+              )}
+
+              {labUploadError && (
+                <p className="text-sm text-red-600 dark:text-red-400 text-center" role="alert">{labUploadError}</p>
               )}
 
               {uploadedFile && (

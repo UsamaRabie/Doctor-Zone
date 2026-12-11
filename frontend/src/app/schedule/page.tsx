@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Clock, Pencil, RotateCcw, CalendarOff } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
+import { useAppSelector } from '@/hooks/redux';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -26,6 +27,7 @@ interface DeletedSlot {
 }
 
 export default function SchedulePage() {
+  const { user } = useAppSelector((state) => state.auth);
   const [workingHours, setWorkingHours] = useState<IWorkingDay[]>([]);
   const [slotDuration, setSlotDuration] = useState(30);
   const [deletedSlots, setDeletedSlots] = useState<DeletedSlot[]>([]);
@@ -34,7 +36,13 @@ export default function SchedulePage() {
   const [formDays, setFormDays] = useState<{ day: string; checked: boolean; startTime: string; endTime: string }[]>([]);
   const [formDuration, setFormDuration] = useState(30);
 
-  useEffect(() => { loadSchedule(); loadDeletedSlots(); }, []);
+  // The schedule belongs to the doctor; an assistant is sent elsewhere and must
+  // not fire these calls on the way out.
+  useEffect(() => {
+    if (user?.role !== 'doctor') return;
+    loadSchedule();
+    loadDeletedSlots();
+  }, [user?.role]);
 
   const loadSchedule = async () => {
     try {

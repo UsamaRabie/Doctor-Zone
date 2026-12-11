@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
 import { useAppSelector, useAppDispatch } from '@/hooks/redux';
 import { authApi, patientApi, doctorApi, telegramApi } from '@/lib/api';
-import { specialties, bloodGroups } from '@/lib/utils';
+import { specialties, bloodGroups, normalizeSpecialty } from '@/lib/utils';
 import { IDoctor } from '@/types';
 import toast from 'react-hot-toast';
 import { setUser } from '@/store/slices/authSlice';
@@ -45,7 +45,7 @@ export default function ProfilePage() {
       const res = await doctorApi.getMyProfile();
       const doc = res.data.doctor;
       setDoctor(doc);
-      setFormData((prev) => ({ ...prev, specialty: doc?.specialty || '', qualifications: doc?.qualifications?.join(', ') || '', certifications: doc?.certifications?.join(', ') || '', experience: doc?.experience || 0, bio: doc?.bio || '', clinicLocation: doc?.clinicLocation || '', consultationFee: doc?.consultationFee || 0 }));
+      setFormData((prev) => ({ ...prev, specialty: normalizeSpecialty(doc?.specialty), qualifications: doc?.qualifications?.join(', ') || '', certifications: doc?.certifications?.join(', ') || '', experience: doc?.experience || 0, bio: doc?.bio || '', clinicLocation: doc?.clinicLocation || '', consultationFee: doc?.consultationFee || 0 }));
     } catch (error) { console.error(error); }
   };
 

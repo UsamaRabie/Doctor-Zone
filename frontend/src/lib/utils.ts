@@ -83,16 +83,18 @@ export const getStatusColor = (status: string): string => {
   return colorMap[status] || 'bg-gray-100 text-gray-800';
 };
 
+// One name per specialty: the same strings the doctor profile stores and every
+// screen shows. The old short forms are mapped in normalizeSpecialty.
 export const specialties = [
-  { value: 'قلبية', label: 'أمراض القلب' },
-  { value: 'جلدية', label: 'الأمراض الجلدية' },
-  { value: 'عظام', label: 'جراحة العظام' },
-  { value: 'أطفال', label: 'طب الأطفال' },
+  { value: 'قلب وأوعية دموية', label: 'أمراض القلب' },
+  { value: 'جلدية وتجميل', label: 'الأمراض الجلدية' },
+  { value: 'عظام ومفاصل', label: 'جراحة العظام' },
+  { value: 'أطفال وحديثي ولادة', label: 'طب الأطفال' },
   { value: 'نساء وتوليد', label: 'النساء والتوليد' },
   { value: 'عيون', label: 'طب العيون' },
   { value: 'أنف وأذن وحنجرة', label: 'الأنف والأذن والحنجرة' },
   { value: 'باطنة', label: 'الأمراض الباطنية' },
-  { value: 'نفسية', label: 'الطب النفسي' },
+  { value: 'نفسية وعصبية', label: 'الطب النفسي' },
   { value: 'أسنان', label: 'طب الأسنان' },
   { value: 'مسالك بولية', label: 'المسالك البولية' },
   { value: 'مخ وأعصاب', label: 'المخ والأعصاب' },
@@ -100,6 +102,20 @@ export const specialties = [
   { value: 'علاج طبيعي', label: 'العلاج الطبيعي' },
   { value: 'أورام', label: 'الأورام' },
 ];
+
+const legacySpecialties: Record<string, string> = {
+  'قلبية': 'قلب وأوعية دموية',
+  'جلدية': 'جلدية وتجميل',
+  'عظام': 'عظام ومفاصل',
+  'أطفال': 'أطفال وحديثي ولادة',
+  'نفسية': 'نفسية وعصبية',
+};
+
+/** Old short specialty values saved before the naming was unified. */
+export const normalizeSpecialty = (value?: string): string => {
+  if (!value) return '';
+  return legacySpecialties[value] || value;
+};
 
 export const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 

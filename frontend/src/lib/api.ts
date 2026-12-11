@@ -127,8 +127,14 @@ export const patientApi = {
 };
 
 export const reviewApi = {
-  create: (data: { doctorId: string; appointmentId?: string; rating: number; comment: string }) =>
-    api.post('/reviews', data),
+  create: (data: {
+    doctorId: string;
+    appointmentId?: string;
+    rating: number;
+    comment: string;
+    familyMemberName?: string;
+    familyMemberRelation?: string;
+  }) => api.post('/reviews', data),
   getDoctorReviews: (doctorId: string, params?: Record<string, string | number>) =>
     api.get(`/reviews/doctor/${doctorId}`, { params }),
   respond: (id: string, response: string) =>

@@ -13,6 +13,11 @@ interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
 }
 
+// How many modals are on screen right now. Anything that opens on its own (the
+// review prompt) checks this so it never stacks on top of a form.
+let openModals = 0;
+export const isAnyModalOpen = () => openModals > 0;
+
 const sizeClasses = {
   sm: 'max-w-sm',
   md: 'max-w-md',
@@ -30,6 +35,12 @@ export function Modal({ isOpen, onClose, title, children, className, size = 'md'
       document.body.style.overflow = 'hidden';
     }
     return () => { document.body.style.overflow = 'unset'; };
+  }, [isOpen]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    openModals += 1;
+    return () => { openModals = Math.max(0, openModals - 1); };
   }, [isOpen]);
 
   const handleClose = () => {

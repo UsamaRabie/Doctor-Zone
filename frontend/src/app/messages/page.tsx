@@ -9,7 +9,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { messageApi, doctorApi } from '@/lib/api';
-import { connectSocket, disconnectSocket, getSocket } from '@/lib/socket';
+import { connectSocket, getSocket } from '@/lib/socket';
 import { IMessage, IDoctor } from '@/types';
 import { useAppSelector } from '@/hooks/redux';
 import { formatPrice } from '@/lib/utils';
@@ -39,22 +39,38 @@ export default function MessagesPage() {
 
   useEffect(() => { setIsTyping(false); }, [selectedUser?._id]);
 
+  // One message is one bubble: an append never adds an id that is already in
+  // the list, so a socket echo cannot duplicate what the send already added.
+  const appendMessage = (msg: any) => {
+    if (!msg?._id) return;
+    setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
+  };
+
   useEffect(() => {
     if (!user?._id) return;
     const socket = connectSocket(user._id);
-    socket.on('newMessage', (msg: any) => {
+    const onMessage = (msg: any) => {
       const isRelevant = (msg.sender === selectedUser?._id || msg.sender?._id === selectedUser?._id)
         || (msg.receiver === selectedUser?._id || msg.receiver?._id === selectedUser?._id);
-      if (isRelevant) setMessages((prev) => [...prev, msg]);
+      if (isRelevant) appendMessage(msg);
       loadConversations();
-    });
-    socket.on('typing', (data: { userId: string }) => {
+    };
+    const onTyping = (data: { userId: string }) => {
       if (data.userId === selectedUser?._id) setIsTyping(true);
-    });
-    socket.on('stopTyping', (data: { userId: string }) => {
+    };
+    const onStopTyping = (data: { userId: string }) => {
       if (data.userId === selectedUser?._id) setIsTyping(false);
-    });
-    return () => { disconnectSocket(); };
+    };
+    socket.on('newMessage', onMessage);
+    socket.on('typing', onTyping);
+    socket.on('stopTyping', onStopTyping);
+    // Only this page's listeners come off; the connection is shared with the
+    // header, which keeps its own notification listener.
+    return () => {
+      socket.off('newMessage', onMessage);
+      socket.off('typing', onTyping);
+      socket.off('stopTyping', onStopTyping);
+    };
   }, [user?._id, selectedUser?._id]);
 
   useEffect(() => { loadConversations(); }, []);
@@ -124,7 +140,7 @@ export default function MessagesPage() {
     try {
       const res = await messageApi.send({ receiverId: selectedUser._id, content });
       const savedMsg = res.data.message;
-      setMessages((prev) => [...prev, savedMsg]);
+      appendMessage(savedMsg);
       socket?.emit('sendMessage', { ...savedMsg, receiverId: selectedUser._id });
       loadConversations();
     } catch (error) { console.error(error); }

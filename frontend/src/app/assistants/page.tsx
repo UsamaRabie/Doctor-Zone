@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { UserPlus, Trash2, KeyRound, ShieldCheck, ShieldOff } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
+import { useAppSelector } from '@/hooks/redux';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -23,6 +24,7 @@ interface Assistant {
 }
 
 export default function AssistantsPage() {
+  const { user } = useAppSelector((state) => state.auth);
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -30,7 +32,8 @@ export default function AssistantsPage() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { load(); }, []);
+  // Only the doctor manages assistants.
+  useEffect(() => { if (user?.role === 'doctor') load(); }, [user?.role]);
 
   const load = async () => {
     try {

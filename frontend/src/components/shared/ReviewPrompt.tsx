@@ -1,12 +1,35 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Modal } from '@/components/ui/modal';
+import { useState, useEffect, useRef } from 'react';
+import { Modal, isAnyModalOpen } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Star } from 'lucide-react';
 import { appointmentApi, reviewApi } from '@/lib/api';
 import toast from 'react-hot-toast';
 import { useAppSelector } from '@/hooks/redux';
+
+const STORAGE_KEY = 'reviewPromptedAppointments';
+
+/** Appointments this browser has already been asked about. */
+const readPrompted = (): string[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const markPrompted = (appointmentId: string) => {
+  try {
+    const next = Array.from(new Set([...readPrompted(), appointmentId])).slice(-50);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Private mode with no storage: the prompt may return on the next visit,
+    // which is better than crashing the page.
+  }
+};
 
 export function ReviewPrompt() {
   const { user } = useAppSelector((state) => state.auth);
@@ -16,33 +39,66 @@ export function ReviewPrompt() {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (!user || user.role !== 'patient') return;
+    let cancelled = false;
     appointmentApi.getPendingReviews().then((res) => {
-      if (res.data.pendingReviews?.length > 0) {
-        setPendingReviews(res.data.pendingReviews);
-        setCurrent(res.data.pendingReviews[0]);
-        setTimeout(() => setShowModal(true), 2000);
+      if (cancelled) return;
+      // Each completed visit is asked about once, no matter how many pages the
+      // patient opens afterwards.
+      const prompted = readPrompted();
+      // Each entry is a completed appointment.
+      const pending = (res.data.pendingReviews || []).filter(
+        (item: any) => item?._id && !prompted.includes(String(item._id))
+      );
+      if (pending.length > 0) {
+        setPendingReviews(pending);
+        setCurrent(pending[0]);
       }
     }).catch(() => {});
+    return () => { cancelled = true; };
   }, [user]);
+
+  // Wait for the page to settle and for any other modal to close, so the
+  // prompt never lands on top of a form the patient just opened.
+  useEffect(() => {
+    if (!current || showModal) return;
+    let attempts = 0;
+    timerRef.current = setInterval(() => {
+      attempts += 1;
+      if (!isAnyModalOpen()) {
+        markPrompted(String(current._id));
+        setShowModal(true);
+        if (timerRef.current) clearInterval(timerRef.current);
+      } else if (attempts > 40) {
+        // Give up quietly rather than interrupting a form.
+        if (timerRef.current) clearInterval(timerRef.current);
+      }
+    }, 500);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [current, showModal]);
 
   const submitReview = async () => {
     if (!rating) { toast.error('اختر تقييماً'); return; }
     setLoading(true);
     try {
-      await reviewApi.create({ doctorId: current.doctor._id, rating, comment });
+      await reviewApi.create({
+        doctorId: current.doctor._id,
+        appointmentId: current._id,
+        rating,
+        comment,
+        familyMemberName: current.familyMemberName,
+        familyMemberRelation: current.familyMemberRelation,
+      });
       toast.success('تم إرسال تقييمك');
       setShowModal(false);
       const remaining = pendingReviews.slice(1);
       setPendingReviews(remaining);
-      if (remaining.length > 0) {
-        setCurrent(remaining[0]);
-        setRating(0);
-        setComment('');
-        setTimeout(() => setShowModal(true), 1000);
-      }
+      setRating(0);
+      setComment('');
+      setCurrent(remaining[0] || null);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
@@ -51,11 +107,9 @@ export function ReviewPrompt() {
     setShowModal(false);
     const remaining = pendingReviews.slice(1);
     setPendingReviews(remaining);
-    if (remaining.length > 0) {
-      setCurrent(remaining[0]);
-      setRating(0);
-      setComment('');
-    }
+    setRating(0);
+    setComment('');
+    setCurrent(remaining[0] || null);
   };
 
   if (!current) return null;
@@ -78,7 +132,7 @@ export function ReviewPrompt() {
         <textarea className="w-full rounded-lg border border-input bg-background p-3 text-sm rtl-input min-h-[80px]" placeholder="اكتب رأيك..." value={comment} onChange={(e) => setComment(e.target.value)} />
         <div className="flex gap-3">
           <Button variant="outline" className="flex-1" onClick={skip}>تخطي</Button>
-          <Button className="flex-1" onClick={submitReview} loading={loading}>إرسال</Button>
+          <Button className="flex-1" onClick={submitReview} loading={loading}>إرسال التقييم</Button>
         </div>
       </div>
     </Modal>

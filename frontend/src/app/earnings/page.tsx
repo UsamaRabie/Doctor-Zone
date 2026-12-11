@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { DollarSign, TrendingUp, Calendar, Users, UserPlus, UserCheck } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
+import { useAppSelector } from '@/hooks/redux';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatCard } from '@/components/shared/StatCard';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,10 +13,15 @@ import { DoctorStats } from '@/types';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 export default function EarningsPage() {
+  const { user } = useAppSelector((state) => state.auth);
   const [stats, setStats] = useState<DoctorStats | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => { doctorApi.getStats().then((res) => setStats(res.data.stats)).catch(console.error).finally(() => setLoading(false)); }, []);
+  // Earnings are the doctor's own numbers.
+  useEffect(() => {
+    if (user?.role !== 'doctor') { setLoading(false); return; }
+    doctorApi.getStats().then((res) => setStats(res.data.stats)).catch(console.error).finally(() => setLoading(false));
+  }, [user?.role]);
 
   const monthlyData = stats?.monthlyAppointments.map((m) => ({
     name: ['يناير', 'فبراير', 'مارس', 'إبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][m._id - 1],

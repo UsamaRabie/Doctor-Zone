@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, MapPin, Star, Filter, SlidersHorizontal, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, MapPin, Star, Filter, SlidersHorizontal, ChevronLeft, ChevronRight, Heart } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Avatar } from '@/components/ui/avatar';
@@ -11,11 +11,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { doctorApi } from '@/lib/api';
+import { doctorApi, patientApi } from '@/lib/api';
+import { useAppSelector } from '@/hooks/redux';
 import { specialties, formatPrice } from '@/lib/utils';
 import { IDoctor } from '@/types';
 
 export default function DoctorsPage() {
+  const { user } = useAppSelector((state) => state.auth);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [doctors, setDoctors] = useState<IDoctor[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -28,6 +31,23 @@ export default function DoctorsPage() {
   const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => { loadDoctors(); }, [page, sort, specialty, location, gender]);
+
+  // The heart is a patient action; a visitor sees the list without it.
+  useEffect(() => {
+    if (user?.role !== 'patient') return;
+    patientApi.getFavorites()
+      .then((res) => setFavorites((res.data.doctors || []).map((d: any) => d._id)))
+      .catch(() => {});
+  }, [user?.role]);
+
+  const toggleFavorite = async (event: React.MouseEvent, doctorId: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      const res = await patientApi.toggleFavorite(doctorId);
+      setFavorites((prev) => (res.data.isFavorite ? [...prev, doctorId] : prev.filter((id) => id !== doctorId)));
+    } catch (error) { console.error(error); }
+  };
 
   useEffect(() => {
     if (!search.trim()) { setPage(1); loadDoctors(); return; }
@@ -92,7 +112,16 @@ export default function DoctorsPage() {
                 const user = doctor.user as any;
                 return (
                   <Link key={doctor._id} href={`/doctors/${doctor._id}`}>
-                    <Card className="card-hover cursor-pointer h-full"><CardContent className="p-6">
+                    <Card className="card-hover cursor-pointer h-full relative"><CardContent className="p-6">
+                      {user?.role === 'patient' && (
+                        <button
+                          onClick={(e) => toggleFavorite(e, doctor._id)}
+                          aria-label={favorites.includes(doctor._id) ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+                          className="absolute top-4 left-4 h-9 w-9 flex items-center justify-center rounded-full border bg-background hover:bg-muted transition-colors"
+                        >
+                          <Heart className={`h-4 w-4 ${favorites.includes(doctor._id) ? 'fill-red-500 text-red-500' : 'text-muted-foreground'}`} />
+                        </button>
+                      )}
                         <div className="flex items-center gap-4 mb-4">
                         <Avatar src={user?.avatar} alt={user?.name || 'طبيب'} fallback={(user?.name || 'ط')[0]} size="lg" />
                         <div className="flex-1 min-w-0"><h3 className="font-semibold text-lg truncate">د. {user?.name}</h3><p className="text-sm text-primary">{doctor.specialty}</p><p className="text-xs text-muted-foreground">{doctor.gender === 'male' ? 'ذكر' : 'أنثى'}</p></div>

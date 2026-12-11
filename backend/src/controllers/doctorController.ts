@@ -6,7 +6,7 @@ import Appointment from '../models/Appointment';
 import Patient from '../models/Patient';
 import Review from '../models/Review';
 import { AuthRequest } from '../types';
-import { analyzeSymptomsWithAI, getLocalSpecialties, SPECIALTY_SYNONYMS } from '../utils/gemini';
+import { analyzeSymptomsWithAI, getLocalSpecialties, SPECIALTY_SYNONYMS, canonicalSpecialty } from '../utils/gemini';
 import {
   buildSlotTimes,
   dayNameOf,
@@ -1032,7 +1032,10 @@ export const smartSearch = async (req: AuthRequest, res: Response, next: NextFun
 
     const limit = Math.min(Math.max(Number(req.query.limit) || 12, 1), 50);
 
-    const specialtyNames = SPECIALTY_SYNONYMS[detectedSpecialty] || [detectedSpecialty];
+    // The matcher answers with a short key ('قلبية'); every screen shows the
+    // one canonical name the doctor profile stores ('قلب وأوعية دموية').
+    const specialtyName = canonicalSpecialty(detectedSpecialty);
+    const specialtyNames = SPECIALTY_SYNONYMS[detectedSpecialty] || [detectedSpecialty, specialtyName];
     const doctors = await Doctor.find({
       isApproved: true,
       $or: specialtyNames.map((s) => ({ specialty: new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') })),
@@ -1043,15 +1046,24 @@ export const smartSearch = async (req: AuthRequest, res: Response, next: NextFun
 
     const isAI = !!process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your-gemini-api-key';
 
+    // An "alternative" is only listed when its own keywords actually appear in
+    // what the patient wrote; otherwise the suggestion is just noise.
+    const query = q.toLowerCase();
+    const alternatives = getLocalSpecialties()
+      .filter((s) => s !== detectedSpecialty)
+      .filter((s) => (SPECIALTY_SYNONYMS[s] || [s]).some((word) => word.length >= 3 && query.includes(word.toLowerCase())))
+      .slice(0, 3)
+      .map((s) => ({ specialty: canonicalSpecialty(s), score: 5 }));
+
     res.json({
       success: true,
-      suggestions: getLocalSpecialties().map((s) => ({ specialty: s, score: s === detectedSpecialty ? 10 : 0 })),
-      detectedSpecialty,
+      suggestions: [{ specialty: specialtyName, score: 10 }, ...alternatives],
+      detectedSpecialty: specialtyName,
       doctors,
       disclaimer: DISCLAIMER,
       message: isAI
-        ? `🧠 الذكاء الاصطناعي يحلل الأعراض... بناءً على ذلك نوصي بتخصص: ${detectedSpecialty}`
-        : `بناءً على الأعراض التي أدخلتها، نوصي بتخصص: ${detectedSpecialty}`,
+        ? `🧠 الذكاء الاصطناعي يحلل الأعراض... بناءً على ذلك نوصي بتخصص: ${specialtyName}`
+        : `بناءً على الأعراض التي أدخلتها، نوصي بتخصص: ${specialtyName}`,
     });
   } catch (error) {
     next(error);

@@ -12,10 +12,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { adminApi } from '@/lib/api';
 import toast from 'react-hot-toast';
 
+const roleLabels: Record<string, string> = {
+  patient: 'مريض',
+  doctor: 'طبيب',
+  assistant: 'مساعد',
+  admin: 'مشرف',
+};
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'patient' | 'doctor' | 'admin'>('all');
+  const [filter, setFilter] = useState<'all' | 'patient' | 'doctor' | 'assistant' | 'admin'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const loadUsers = async (role?: string, search?: string) => {
@@ -49,9 +56,9 @@ export default function AdminUsersPage() {
             <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="ابحث باسم المستخدم..." className="pr-10" />
           </div>
           <div className="flex gap-2">
-            {(['all', 'patient', 'doctor', 'admin'] as const).map((r) => (
+            {(['all', 'patient', 'doctor', 'assistant', 'admin'] as const).map((r) => (
               <button key={r} onClick={() => setFilter(r)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${filter === r ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/70'}`}>
-                {r === 'all' ? 'الكل' : r === 'patient' ? 'مرضى' : r === 'doctor' ? 'أطباء' : 'مشرفين'}
+                {r === 'all' ? 'الكل' : r === 'patient' ? 'مرضى' : r === 'doctor' ? 'أطباء' : r === 'assistant' ? 'مساعدين' : 'مشرفين'}
               </button>
             ))}
           </div>
@@ -67,7 +74,7 @@ export default function AdminUsersPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-semibold">{u.name}</h3>
                     <Badge variant={u.isActive ? 'success' : 'destructive'}>{u.isActive ? 'نشط' : 'محظور'}</Badge>
-                    <Badge variant="outline">{u.role === 'patient' ? 'مريض' : u.role === 'doctor' ? 'طبيب' : 'مشرف'}</Badge>
+                    <Badge variant="outline">{roleLabels[u.role] || u.role}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">{u.email}</p>
                   <p className="text-xs text-muted-foreground">تاريخ التسجيل: {new Date(u.createdAt).toLocaleDateString('ar-EG')}</p>
