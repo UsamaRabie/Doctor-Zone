@@ -1,16 +1,40 @@
 import { Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import Doctor from '../models/Doctor';
 import User from '../models/User';
 import Appointment from '../models/Appointment';
 import Review from '../models/Review';
 import { AuthRequest } from '../types';
 import { analyzeSymptomsWithAI, getLocalSpecialties, SPECIALTY_SYNONYMS } from '../utils/gemini';
+import {
+  buildSlotTimes,
+  dayNameOf,
+  ensureUpcomingSlots,
+  findSlotFor,
+  findWorkingDay,
+  localDateKey,
+  parseDateOnly,
+  slotKey,
+  startOfToday,
+} from '../utils/slots';
 
 const SORTABLE_FIELDS = ['rating', 'consultationFee', 'experience', 'totalReviews', 'createdAt'];
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const DISCLAIMER = 'هذا اقتراح للتخصص المناسب وليس تشخيصاً طبياً. يرجى مراجعة الطبيب للتشخيص.';
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * The doctor a signed-in user acts for: their own profile for a doctor, the
+ * linked doctor for an assistant. Nobody else has one.
+ */
+const getScopedDoctor = async (req: AuthRequest) => {
+  if (req.user?.role === 'doctor') return Doctor.findOne({ user: req.user.id });
+  if (req.user?.role === 'assistant' && req.user.doctorId) return Doctor.findById(req.user.doctorId);
+  return null;
+};
 
 export const getDoctors = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -111,108 +135,6 @@ export const getMyDoctorProfile = async (req: AuthRequest, res: Response, next: 
   }
 };
 
-async function ensureUpcomingSlots(doctor: any, force = false) {
-  // Generating slots writes to the doctor document, so it does not run on every
-  // page view: only when the window has gone stale or a schedule change asks
-  // for it explicitly.
-  const syncedAt = doctor.slotsSyncedOn ? new Date(doctor.slotsSyncedOn).getTime() : 0;
-  const stale = !syncedAt || Date.now() - syncedAt > 6 * 60 * 60 * 1000;
-  if (!force && !stale) return;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const dayIndexMap: Record<string, number> = {
-    saturday: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5,
-  };
-  let modified = false;
-
-  if (!doctor.workingHours || doctor.workingHours.length === 0) return;
-
-  const duration = doctor.slotDuration || 30;
-
-  for (const wh of doctor.workingHours) {
-    if (!wh.isAvailable) {
-      if (wh.slots?.length > 0) { wh.slots = []; modified = true; }
-      continue;
-    }
-    const targetDay = wh.day?.toLowerCase();
-    const dayIndex = dayIndexMap[targetDay];
-    if (dayIndex === undefined) continue;
-
-    wh.slots = (wh.slots || []).filter((s: any) => s.date);
-
-    if (!wh.startTime || !wh.endTime) continue;
-    const [sh, sm] = wh.startTime.split(':').map(Number);
-    const [eh, em] = wh.endTime.split(':').map(Number);
-    const startMin = sh * 60 + sm;
-    const endMin = eh * 60 + em;
-    const expectedPerDate = Math.floor((endMin - startMin) / duration);
-
-    for (let d = 0; d <= 60; d++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() + d);
-      if (date.getDay() !== dayIndex) continue;
-
-      const ds = date.toDateString();
-      const existingFree = (wh.slots || []).filter(
-        (s: any) => s.date && new Date(s.date).toDateString() === ds && !s.isBooked && !s.isBlocked
-      );
-
-      if (existingFree.length === expectedPerDate) continue;
-
-      for (const s of existingFree) {
-        const idx = wh.slots.indexOf(s);
-        if (idx !== -1) wh.slots.splice(idx, 1);
-      }
-
-      for (let m = startMin; m + duration <= endMin; m += duration) {
-        const h = Math.floor(m / 60);
-        const min = m % 60;
-        const timeStr = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-
-        const blockedSlots: string[] = wh.blockedSlots || [];
-        const isBlockedTime = blockedSlots.includes(timeStr) || blockedSlots.includes(`${ds}_${timeStr}`);
-        if (isBlockedTime) continue;
-
-        const hasBookedOrBlocked = (wh.slots || []).some(
-          (s: any) => (s.isBooked || s.isBlocked) && new Date(s.date).toDateString() === ds && s.startTime === timeStr
-        );
-        if (hasBookedOrBlocked) continue;
-
-        wh.slots.push({
-          date: new Date(date.getFullYear(), date.getMonth(), date.getDate()),
-          startTime: timeStr,
-          endTime: `${String(Math.floor((m + duration) / 60)).padStart(2, '0')}:${String((m + duration) % 60).padStart(2, '0')}`,
-          isBooked: false,
-          isBlocked: false,
-        });
-      }
-      modified = true;
-    }
-  }
-  const future = new Date(today);
-  future.setDate(future.getDate() + 60);
-  const appointments = await Appointment.find({
-    doctor: doctor._id,
-    date: { $gte: today, $lte: future },
-    status: { $ne: 'cancelled' },
-  });
-  for (const apt of appointments) {
-    const key = `${new Date(apt.date).toDateString()}_${apt.startTime}`;
-    for (const wh of doctor.workingHours) {
-      for (const s of (wh.slots || [])) {
-        if (s.isBlocked) continue;
-        if (`${new Date(s.date).toDateString()}_${s.startTime}` === key) {
-          if (!s.isBooked) { s.isBooked = true; modified = true; }
-        }
-      }
-    }
-  }
-  doctor.slotsSyncedOn = new Date();
-  if (modified) doctor.markModified('workingHours');
-  await doctor.save();
-}
-
 export const getDoctorById = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const doctor = await Doctor.findById(req.params.id)
@@ -266,6 +188,8 @@ export const updateDoctorProfile = async (req: AuthRequest, res: Response, next:
     });
 
     if (slotDurationChanged) {
+      // Free slots are rebuilt at the new length; booked ones stay put so the
+      // patients who hold them keep their time.
       for (const wh of doctor.workingHours) {
         if (wh.slots) wh.slots = wh.slots.filter((s: any) => s.isBooked);
       }
@@ -282,6 +206,8 @@ export const updateDoctorProfile = async (req: AuthRequest, res: Response, next:
     if (slotDurationChanged) doctor.markModified('workingHours');
     await doctor.save();
 
+    if (slotDurationChanged) await ensureUpcomingSlots(doctor, true);
+
     doctor = await Doctor.findById(doctor._id).populate('user', 'name email avatar');
 
     res.json({ success: true, doctor });
@@ -292,7 +218,7 @@ export const updateDoctorProfile = async (req: AuthRequest, res: Response, next:
 
 export const getDoctorAppointments = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const doctor = await Doctor.findOne({ user: req.user?.id });
+    const doctor = await getScopedDoctor(req);
     if (!doctor) {
       res.status(404).json({ message: 'الطبيب غير موجود' });
       return;
@@ -302,7 +228,15 @@ export const getDoctorAppointments = async (req: AuthRequest, res: Response, nex
     const query: any = { doctor: doctor._id };
 
     if (status) query.status = status;
-    if (date) query.date = new Date(date as string);
+    if (date) {
+      // A calendar day, not an exact timestamp: stored dates are midnight in
+      // whichever timezone wrote them.
+      const day = parseDateOnly(String(date));
+      query.date = {
+        $gte: new Date(day.getTime() - 24 * 60 * 60 * 1000),
+        $lte: new Date(day.getTime() + 36 * 60 * 60 * 1000),
+      };
+    }
 
     const pageNum = Math.max(Number(page) || 1, 1);
     const limitNum = Math.min(Math.max(Number(limit) || 20, 1), 100);
@@ -330,13 +264,12 @@ export const getDoctorAppointments = async (req: AuthRequest, res: Response, nex
 
 export const getDoctorWeeklyView = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const doctor = await Doctor.findOne({ user: req.user?.id });
+    const doctor = await getScopedDoctor(req);
     if (!doctor) { res.status(404).json({ message: 'الطبيب غير موجود' }); return; }
 
     await ensureUpcomingSlots(doctor);
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = startOfToday();
     const endDate = new Date(today);
     endDate.setDate(endDate.getDate() + 6);
 
@@ -358,8 +291,13 @@ export const getDoctorWeeklyView = async (req: AuthRequest, res: Response, next:
       if (!byDate.has(ds)) byDate.set(ds, []);
       byDate.get(ds)!.push(apt);
     }
+    // Same order as the queue numbers stored on the appointments: time of day,
+    // then the order they were booked in.
     for (const [, dayApts] of byDate) {
-      dayApts.sort((a, b) => a.startTime.localeCompare(b.startTime));
+      dayApts.sort((a, b) =>
+        a.startTime.localeCompare(b.startTime) ||
+        new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+      );
       dayApts.forEach((apt, i) => {
         queueMap.set(`${new Date(apt.date).toDateString()}_${apt.startTime}`, i + 1);
       });
@@ -388,10 +326,12 @@ export const getDoctorWeeklyView = async (req: AuthRequest, res: Response, next:
         const key = `${new Date(s.date).toDateString()}_${s.startTime}`;
         const apt = aptMap.get(key);
         return {
+          slotId: s._id,
           startTime: s.startTime,
           endTime: s.endTime,
           date: s.date,
           isBooked: s.isBooked || !!apt,
+          isBlocked: s.isBlocked,
           appointment: apt ? {
             _id: apt._id,
             status: apt.status,
@@ -516,6 +456,29 @@ export const getDoctorStats = async (req: AuthRequest, res: Response, next: Next
   }
 };
 
+/** Removes slots that ended up duplicated for the same date and time. */
+const removeDuplicateSlots = async (doctorId: any, dayName: string): Promise<void> => {
+  const doc: any = await Doctor.findById(doctorId).select('workingHours');
+  const wd = doc?.workingHours?.find((w: any) => w.day === dayName);
+  if (!wd) return;
+
+  const seen = new Set<string>();
+  const extra: any[] = [];
+  for (const slot of wd.slots || []) {
+    if (!slot.date) continue;
+    const key = `${localDateKey(new Date(slot.date))}_${slot.startTime}`;
+    if (seen.has(key) && !slot.isBooked) extra.push(slot._id);
+    else seen.add(key);
+  }
+  if (extra.length === 0) return;
+
+  await Doctor.updateOne(
+    { _id: doctorId },
+    { $pull: { 'workingHours.$[d].slots': { _id: { $in: extra } } } },
+    { arrayFilters: [{ 'd.day': dayName }] }
+  );
+};
+
 export const updateSlot = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const doctor = await Doctor.findOne({ user: req.user?.id });
@@ -526,52 +489,80 @@ export const updateSlot = async (req: AuthRequest, res: Response, next: NextFunc
 
     const { day, action, slot } = req.body;
 
-    const workingDay = doctor.workingHours.find((wd) => wd.day === day);
+    const workingDay = findWorkingDay(doctor, String(day || ''));
     if (!workingDay) {
       res.status(404).json({ message: 'اليوم غير موجود' });
       return;
     }
 
     if (action === 'add') {
-      workingDay.slots.push(slot);
-    } else if (action === 'remove') {
-      workingDay.slots = workingDay.slots.filter((s) => s._id?.toString() !== slot._id);
-    } else if (action === 'block') {
-      const existingSlot = workingDay.slots.find((s) => s._id?.toString() === slot._id);
-      if (existingSlot) {
-        existingSlot.isBlocked = !existingSlot.isBlocked;
+      const target = parseDateOnly(slot?.date);
+      if (Number.isNaN(target.getTime()) || !TIME_RE.test(String(slot?.startTime)) || !TIME_RE.test(String(slot?.endTime))) {
+        res.status(400).json({ message: 'بيانات الموعد غير صحيحة' });
+        return;
       }
+      const existing = (workingDay.slots || []).find(
+        (s: any) => s.date && new Date(s.date).toDateString() === target.toDateString() && s.startTime === slot.startTime
+      );
+      if (existing) {
+        res.status(400).json({ message: 'هذا الموعد موجود مسبقاً' });
+        return;
+      }
+      const key = slotKey(target, slot.startTime);
+      await Doctor.updateOne(
+        { _id: doctor._id },
+        {
+          $push: { 'workingHours.$[d].slots': { _id: new mongoose.Types.ObjectId(), date: target, startTime: slot.startTime, endTime: slot.endTime, isBooked: false, isBlocked: false } },
+          $pull: { 'workingHours.$[d].blockedSlots': key },
+        },
+        { arrayFilters: [{ 'd.day': workingDay.day }] }
+      );
+      await removeDuplicateSlots(doctor._id, workingDay.day);
+    } else if (action === 'remove') {
+      const target = (workingDay.slots || []).find((s: any) => s._id?.toString() === String(slot?._id));
+      if (!target) {
+        res.status(404).json({ message: 'الموعد غير موجود' });
+        return;
+      }
+      if (target.isBooked) {
+        res.status(400).json({ message: 'هذا الموعد محجوز. ألغِ الحجز أولاً' });
+        return;
+      }
+      const key = slotKey(target.date, target.startTime);
+      await Doctor.updateOne(
+        { _id: doctor._id, 'workingHours': { $elemMatch: { day: workingDay.day, slots: { $elemMatch: { _id: target._id, isBooked: false } } } } },
+        {
+          $pull: { 'workingHours.$[d].slots': { _id: target._id } },
+          $addToSet: { 'workingHours.$[d].blockedSlots': key },
+        },
+        { arrayFilters: [{ 'd.day': workingDay.day }] }
+      );
+    } else if (action === 'block') {
+      const target = (workingDay.slots || []).find((s: any) => s._id?.toString() === String(slot?._id));
+      if (!target) {
+        res.status(404).json({ message: 'الموعد غير موجود' });
+        return;
+      }
+      if (target.isBooked) {
+        res.status(400).json({ message: 'لا يمكن تعطيل موعد محجوز' });
+        return;
+      }
+      await Doctor.updateOne(
+        { _id: doctor._id },
+        { $set: { 'workingHours.$[d].slots.$[s].isBlocked': !target.isBlocked } },
+        { arrayFilters: [{ 'd.day': workingDay.day }, { 's._id': target._id }] }
+      );
+    } else {
+      res.status(400).json({ message: 'إجراء غير معروف' });
+      return;
     }
 
-    doctor.markModified('workingHours');
-    await doctor.save();
-
-    res.json({ success: true, workingHours: doctor.workingHours });
+    const updated = await Doctor.findById(doctor._id).select('workingHours');
+    res.json({ success: true, workingHours: updated?.workingHours || [] });
   } catch (error) {
     next(error);
   }
 };
-
-function generateSlotTimes(startTime: string, endTime: string, durationMinutes: number): { start: string; end: string }[] {
-  const slots: { start: string; end: string }[] = [];
-  const [startH, startM] = startTime.split(':').map(Number);
-  const [endH, endM] = endTime.split(':').map(Number);
-  let current = startH * 60 + startM;
-  const end = endH * 60 + endM;
-  while (current + durationMinutes <= end) {
-    const next = current + durationMinutes;
-    const sh = Math.floor(current / 60);
-    const sm = current % 60;
-    const eh = Math.floor(next / 60);
-    const em = next % 60;
-    slots.push({
-      start: `${String(sh).padStart(2, '0')}:${String(sm).padStart(2, '0')}`,
-      end: `${String(eh).padStart(2, '0')}:${String(em).padStart(2, '0')}`,
-    });
-    current = next;
-  }
-  return slots;
-}
 
 export const addTimeSlots = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -582,54 +573,84 @@ export const addTimeSlots = async (req: AuthRequest, res: Response, next: NextFu
     }
 
     const { date, startTime, endTime, duration } = req.body;
-    const durationMinutes = duration || doctor.slotDuration || 30;
-    const dayName = new Date(date).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
 
-    let workingDay = doctor.workingHours.find((wd) => wd.day.toLowerCase() === dayName);
-    if (!workingDay) {
-      workingDay = {
-        day: dayName,
-        isAvailable: true,
-        startTime,
-        endTime,
-        slots: [],
-      };
-      doctor.workingHours.push(workingDay);
+    const target = parseDateOnly(date);
+    if (Number.isNaN(target.getTime())) {
+      res.status(400).json({ message: 'التاريخ غير صحيح' });
+      return;
+    }
+    if (target.getTime() < startOfToday().getTime()) {
+      res.status(400).json({ message: 'لا يمكن إضافة مواعيد في تاريخ سابق' });
+      return;
+    }
+    if (!TIME_RE.test(String(startTime)) || !TIME_RE.test(String(endTime))) {
+      res.status(400).json({ message: 'وقت البداية والنهاية غير صحيح' });
+      return;
     }
 
-    workingDay.startTime = startTime;
-    workingDay.endTime = endTime;
+    const [sh, sm] = String(startTime).split(':').map(Number);
+    const [eh, em] = String(endTime).split(':').map(Number);
+    if (eh * 60 + em <= sh * 60 + sm) {
+      res.status(400).json({ message: 'وقت النهاية يجب أن يكون بعد وقت البداية' });
+      return;
+    }
 
-    const slotTimes = generateSlotTimes(startTime, endTime, durationMinutes);
-    const existingDateStr = new Date(date).toDateString();
-    const added: { start: string; end: string }[] = [];
+    const durationMinutes = Number(duration) || doctor.slotDuration || 30;
+    const dayName = dayNameOf(target);
+    let workingDay = findWorkingDay(doctor, dayName);
 
-    for (const slot of slotTimes) {
-      const exists = workingDay.slots.find(
-        (s) => s.date.toDateString() === existingDateStr && s.startTime === slot.start
+    // Adding slots for one date must not rewrite the weekly template: that
+    // changed the hours for every other date of the same weekday.
+    if (!workingDay) {
+      await Doctor.updateOne(
+        { _id: doctor._id },
+        { $push: { workingHours: { day: dayName, isAvailable: true, startTime, endTime, slots: [], blockedSlots: [] } } }
       );
-      if (!exists) {
-        workingDay.slots.push({
-          date: new Date(new Date(date).getFullYear(), new Date(date).getMonth(), new Date(date).getDate()),
-          startTime: slot.start,
-          endTime: slot.end,
-          isBooked: false,
-          isBlocked: false,
-        });
-        added.push(slot);
+      const reloaded = await Doctor.findById(doctor._id);
+      workingDay = findWorkingDay(reloaded, dayName);
+      if (!workingDay) {
+        res.status(500).json({ message: 'تعذر إنشاء يوم الدوام' });
+        return;
       }
     }
 
-    if (added.length === 0) {
+    const slotTimes = buildSlotTimes(startTime, endTime, durationMinutes);
+    const existingKeys = new Set(
+      (workingDay.slots || [])
+        .filter((s: any) => s.date && new Date(s.date).toDateString() === target.toDateString())
+        .map((s: any) => s.startTime)
+    );
+
+    const toAdd = slotTimes
+      .filter((t) => !existingKeys.has(t.start))
+      .map((t) => ({
+        _id: new mongoose.Types.ObjectId(),
+        date: target,
+        startTime: t.start,
+        endTime: t.end,
+        isBooked: false,
+        isBlocked: false,
+      }));
+
+    if (toAdd.length === 0) {
       res.status(400).json({ message: 'جميع المواعيد في هذا التوقيت موجودة مسبقاً' });
       return;
     }
 
-    workingDay.isAvailable = true;
-    doctor.markModified('workingHours');
-    await doctor.save();
+    // Re-adding a time the doctor had deleted for this date un-deletes it.
+    const clearedKeys = toAdd.map((t) => slotKey(target, t.startTime));
 
-    res.status(201).json({ success: true, message: `تم إضافة ${added.length} موعد بنجاح` });
+    await Doctor.updateOne(
+      { _id: doctor._id },
+      {
+        $push: { 'workingHours.$[d].slots': { $each: toAdd } },
+        $pull: { 'workingHours.$[d].blockedSlots': { $in: clearedKeys } },
+      },
+      { arrayFilters: [{ 'd.day': workingDay.day }] }
+    );
+    await removeDuplicateSlots(doctor._id, workingDay.day);
+
+    res.status(201).json({ success: true, message: `تم إضافة ${toAdd.length} موعد بنجاح` });
   } catch (error) {
     next(error);
   }
@@ -645,33 +666,156 @@ export const deleteTimeSlot = async (req: AuthRequest, res: Response, next: Next
 
     const { slotId, day } = req.params;
 
-    const workingDayIdx = doctor.workingHours.findIndex((wd) => wd.day === day);
-    if (workingDayIdx === -1) {
+    const workingDay = findWorkingDay(doctor, day);
+    if (!workingDay) {
       res.status(404).json({ message: 'اليوم غير موجود' });
       return;
     }
 
-    const wd = doctor.workingHours[workingDayIdx];
-    const slot = wd.slots.find((s) => s._id?.toString() === slotId);
+    const slot = (workingDay.slots || []).find((s: any) => s._id?.toString() === slotId);
     if (!slot) {
       res.status(404).json({ message: 'الموعد غير موجود' });
       return;
     }
 
-    const blockedKey = `${new Date(slot.date).toDateString()}_${slot.startTime}`;
-
-    (wd.slots as any).pull(slot._id);
-    if (!wd.blockedSlots) wd.blockedSlots = [];
-    if (!wd.blockedSlots.includes(blockedKey)) {
-      wd.blockedSlots.push(blockedKey);
+    if (slot.isBooked) {
+      res.status(400).json({ message: 'هذا الموعد محجوز. ألغِ الحجز أولاً ثم احذفه' });
+      return;
     }
 
-    doctor.markModified(`workingHours.${workingDayIdx}`);
-    await doctor.save();
+    const key = slotKey(slot.date, slot.startTime);
 
-    const updatedDoctor = await Doctor.findById(doctor._id).select('workingHours slotDuration');
+    // One atomic update on one document: it either removes this single slot and
+    // records that it was deleted for this date only, or it does nothing
+    // because a booking took the slot in the same moment.
+    const result = await Doctor.updateOne(
+      {
+        _id: doctor._id,
+        'workingHours': { $elemMatch: { day: workingDay.day, slots: { $elemMatch: { _id: slot._id, isBooked: false } } } },
+      },
+      {
+        $pull: { 'workingHours.$[d].slots': { _id: slot._id } },
+        $addToSet: { 'workingHours.$[d].blockedSlots': key },
+      },
+      { arrayFilters: [{ 'd.day': workingDay.day }] }
+    );
 
-    res.json({ success: true, message: 'تم حذف الموعد بنجاح', workingHours: updatedDoctor?.workingHours || [] });
+    if (result.modifiedCount === 0) {
+      res.status(409).json({ message: 'تم حجز هذا الموعد للتو، لم يتم حذفه' });
+      return;
+    }
+
+    const updated = await Doctor.findById(doctor._id).select('workingHours');
+    res.json({ success: true, message: 'تم حذف الموعد', workingHours: updated?.workingHours || [] });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const restoreTimeSlot = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const doctor = await Doctor.findOne({ user: req.user?.id });
+    if (!doctor) {
+      res.status(404).json({ message: 'الطبيب غير موجود' });
+      return;
+    }
+
+    const { day, date, startTime } = req.body;
+    const target = parseDateOnly(date);
+    if (Number.isNaN(target.getTime()) || !TIME_RE.test(String(startTime))) {
+      res.status(400).json({ message: 'بيانات الموعد غير صحيحة' });
+      return;
+    }
+
+    const workingDay = findWorkingDay(doctor, String(day || dayNameOf(target)));
+    if (!workingDay) {
+      res.status(404).json({ message: 'اليوم غير موجود' });
+      return;
+    }
+
+    const key = slotKey(target, startTime);
+    if (!(workingDay.blockedSlots || []).includes(key)) {
+      res.status(400).json({ message: 'هذا الموعد غير محذوف' });
+      return;
+    }
+
+    const alreadyThere = (workingDay.slots || []).some(
+      (s: any) => s.date && new Date(s.date).toDateString() === target.toDateString() && s.startTime === startTime
+    );
+    if (alreadyThere) {
+      await Doctor.updateOne(
+        { _id: doctor._id },
+        { $pull: { 'workingHours.$[d].blockedSlots': key } },
+        { arrayFilters: [{ 'd.day': workingDay.day }] }
+      );
+      res.status(400).json({ message: 'هذا الموعد موجود مسبقاً' });
+      return;
+    }
+
+    const duration = doctor.slotDuration || 30;
+    const template = buildSlotTimes(workingDay.startTime, workingDay.endTime, duration)
+      .find((t) => t.start === startTime);
+    let endTime = template?.end;
+    if (!endTime) {
+      const [h, m] = String(startTime).split(':').map(Number);
+      const end = h * 60 + m + duration;
+      endTime = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+    }
+
+    await Doctor.updateOne(
+      { _id: doctor._id },
+      {
+        $push: {
+          'workingHours.$[d].slots': {
+            _id: new mongoose.Types.ObjectId(),
+            date: target,
+            startTime,
+            endTime,
+            isBooked: false,
+            isBlocked: false,
+          },
+        },
+        $pull: { 'workingHours.$[d].blockedSlots': key },
+      },
+      { arrayFilters: [{ 'd.day': workingDay.day }] }
+    );
+    await removeDuplicateSlots(doctor._id, workingDay.day);
+
+    const updated = await Doctor.findById(doctor._id).select('workingHours');
+    res.json({ success: true, message: 'تم استرجاع الموعد', workingHours: updated?.workingHours || [] });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getDeletedSlots = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const doctor = await Doctor.findOne({ user: req.user?.id });
+    if (!doctor) {
+      res.status(404).json({ message: 'الطبيب غير موجود' });
+      return;
+    }
+
+    const today = startOfToday();
+    const limit = new Date(today);
+    limit.setDate(limit.getDate() + 14);
+
+    const deleted: { day: string; date: string; startTime: string; key: string }[] = [];
+    for (const wh of doctor.workingHours || []) {
+      for (const key of wh.blockedSlots || []) {
+        const cut = key.lastIndexOf('_');
+        if (cut === -1) continue;
+        const datePart = key.slice(0, cut);
+        const startTime = key.slice(cut + 1);
+        const date = new Date(datePart);
+        if (Number.isNaN(date.getTime())) continue;
+        if (date.getTime() < today.getTime() || date.getTime() > limit.getTime()) continue;
+        deleted.push({ day: wh.day, date: date.toISOString(), startTime, key });
+      }
+    }
+
+    deleted.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || a.startTime.localeCompare(b.startTime));
+    res.json({ success: true, deletedSlots: deleted });
   } catch (error) {
     next(error);
   }
@@ -699,6 +843,10 @@ export const saveWorkingDays = async (req: AuthRequest, res: Response, next: Nex
         res.status(400).json({ message: `حدد وقت البدء والانتهاء ليوم ${d.day}` });
         return;
       }
+      if (d.isAvailable && (!TIME_RE.test(String(d.startTime)) || !TIME_RE.test(String(d.endTime)))) {
+        res.status(400).json({ message: `وقت اليوم ${d.day} غير صحيح` });
+        return;
+      }
     }
 
     if (slotDuration && (slotDuration < 10 || slotDuration > 120)) {
@@ -706,18 +854,29 @@ export const saveWorkingDays = async (req: AuthRequest, res: Response, next: Nex
       return;
     }
 
-    doctor.workingHours = days.map((d: any) => ({
-      day: d.day,
-      isAvailable: d.isAvailable,
-      startTime: d.startTime || '09:00',
-      endTime: d.endTime || '17:00',
-      slots: [],
-      blockedSlots: [],
-    }));
+    // Booked slots and the record of deleted times survive a schedule change:
+    // the free slots are rebuilt from the new hours, the patients who already
+    // hold a time keep it.
+    doctor.workingHours = days.map((d: any) => {
+      const previous: any = (doctor.workingHours || []).find((w: any) => w.day === d.day);
+      const booked = ((previous?.slots || []) as any[])
+        .filter((s: any) => s.isBooked)
+        .map((s: any) => (typeof s.toObject === 'function' ? s.toObject() : s));
+      return {
+        day: d.day,
+        isAvailable: d.isAvailable,
+        startTime: d.startTime || '09:00',
+        endTime: d.endTime || '17:00',
+        slots: booked,
+        blockedSlots: previous?.blockedSlots || [],
+      };
+    });
 
     if (slotDuration) doctor.slotDuration = slotDuration;
 
     // The schedule just changed, so the rolling slot window is regenerated now.
+    doctor.markModified('workingHours');
+    await doctor.save();
     await ensureUpcomingSlots(doctor, true);
 
     res.json({ success: true, workingHours: doctor.workingHours, slotDuration: doctor.slotDuration });
@@ -729,11 +888,16 @@ export const toggleWorkingDay = async (req: AuthRequest, res: Response, next: Ne
     const doctor = await Doctor.findOne({ user: req.user?.id });
     if (!doctor) { res.status(404).json({ message: 'الطبيب غير موجود' }); return; }
 
-    const dayName = req.params.day?.toLowerCase();
-    const wh = doctor.workingHours.find((wd) => wd.day === dayName);
+    const dayName = String(req.params.day || '').toLowerCase();
+    const wh = findWorkingDay(doctor, dayName);
+
     if (wh) {
       wh.isAvailable = !wh.isAvailable;
-      if (!wh.isAvailable) wh.slots = [];
+      if (!wh.isAvailable) {
+        // Turning a day off clears its free slots. Times someone already booked
+        // stay in the schedule so those patients are not quietly dropped.
+        wh.slots = (wh.slots || []).filter((s: any) => s.isBooked);
+      }
     } else {
       doctor.workingHours.push({
         day: dayName,
@@ -746,6 +910,9 @@ export const toggleWorkingDay = async (req: AuthRequest, res: Response, next: Ne
     }
     doctor.markModified('workingHours');
     await doctor.save();
+
+    if (wh?.isAvailable) await ensureUpcomingSlots(doctor, true);
+
     res.json({ success: true, workingHours: doctor.workingHours });
   } catch (error) { next(error); }
 };
@@ -794,4 +961,3 @@ export const smartSearch = async (req: AuthRequest, res: Response, next: NextFun
     next(error);
   }
 };
-

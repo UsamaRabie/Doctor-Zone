@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Clock, Pencil } from 'lucide-react';
+import { Plus, Trash2, Clock, Pencil, RotateCcw, CalendarOff } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { doctorApi } from '@/lib/api';
 import { weekDays, formatTime12h } from '@/lib/utils';
@@ -19,15 +18,23 @@ const DAY_LABELS: Record<string, string> = {
   tuesday: 'الثلاثاء', wednesday: 'الأربعاء', thursday: 'الخميس', friday: 'الجمعة',
 };
 
+interface DeletedSlot {
+  day: string;
+  date: string;
+  startTime: string;
+  key: string;
+}
+
 export default function SchedulePage() {
   const [workingHours, setWorkingHours] = useState<IWorkingDay[]>([]);
   const [slotDuration, setSlotDuration] = useState(30);
+  const [deletedSlots, setDeletedSlots] = useState<DeletedSlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [formDays, setFormDays] = useState<{ day: string; checked: boolean; startTime: string; endTime: string }[]>([]);
   const [formDuration, setFormDuration] = useState(30);
 
-  useEffect(() => { loadSchedule(); }, []);
+  useEffect(() => { loadSchedule(); loadDeletedSlots(); }, []);
 
   const loadSchedule = async () => {
     try {
@@ -37,6 +44,13 @@ export default function SchedulePage() {
       setSlotDuration(doc?.slotDuration || 30);
     } catch (error) { console.error(error); }
     finally { setLoading(false); }
+  };
+
+  const loadDeletedSlots = async () => {
+    try {
+      const res = await doctorApi.getDeletedSlots();
+      setDeletedSlots(res.data.deletedSlots || []);
+    } catch (error) { console.error(error); }
   };
 
   const openModal = () => {
@@ -65,6 +79,7 @@ export default function SchedulePage() {
       setSlotDuration(res.data.slotDuration || formDuration);
       setWorkingHours(res.data.workingHours || []);
       setShowModal(false);
+      loadDeletedSlots();
       toast.success('تم حفظ أيام الدوام');
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'حدث خطأ');
@@ -75,16 +90,32 @@ export default function SchedulePage() {
     try {
       await doctorApi.toggleWorkingDay(day);
       loadSchedule();
-    } catch (error) { console.error(error); }
+      loadDeletedSlots();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'حدث خطأ');
+    }
   };
 
   const deleteSlot = async (day: string, slotId: string) => {
     try {
       const res = await doctorApi.deleteSlot(day, slotId);
       if (res.data.workingHours) setWorkingHours(res.data.workingHours);
-      toast.success('تم إلغاء الموعد');
+      loadDeletedSlots();
+      toast.success('تم حذف الموعد من هذا اليوم فقط');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'تعذر حذف الموعد');
     }
-    catch (error) { console.error(error); }
+  };
+
+  const restoreSlot = async (slot: DeletedSlot) => {
+    try {
+      const res = await doctorApi.restoreSlot({ day: slot.day, date: slot.date, startTime: slot.startTime });
+      if (res.data.workingHours) setWorkingHours(res.data.workingHours);
+      loadDeletedSlots();
+      toast.success('تم استرجاع الموعد');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'تعذر استرجاع الموعد');
+    }
   };
 
   const updateDuration = async (val: number) => {
@@ -93,7 +124,10 @@ export default function SchedulePage() {
       const fd = new FormData();
       fd.append('slotDuration', String(val));
       await doctorApi.updateProfile(fd);
-    } catch (error) { console.error(error); }
+      loadSchedule();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'حدث خطأ');
+    }
   };
 
   const hasDays = workingHours.some((w) => w.isAvailable);
@@ -117,7 +151,7 @@ export default function SchedulePage() {
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
             <h1 className="text-3xl font-bold">جدول المواعيد</h1>
-            <p className="text-muted-foreground mt-1">إدارة أيام وأوقات الدوام</p>
+            <p className="text-muted-foreground mt-1">إدارة أيام وأوقات الدوام، وحذف أي موعد لا تريد استقبال مرضى فيه</p>
           </div>
           <div className="flex items-center gap-4">
             {hasDays && (
@@ -152,6 +186,17 @@ export default function SchedulePage() {
             {weekDays.map((day) => {
               const wh = workingHours.find((w) => w.day === day.value);
               const isOff = !wh || !wh.isAvailable;
+              const visibleSlots = (wh?.slots || [])
+                .filter((s) => !s.isBlocked)
+                .filter((s) => s.date && new Date(s.date) >= new Date(new Date().toDateString()))
+                .filter((s) => {
+                  const d = new Date(s.date);
+                  const limit = new Date();
+                  limit.setDate(limit.getDate() + 14);
+                  return d <= limit;
+                })
+                .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || a.startTime.localeCompare(b.startTime));
+
               return (
                 <Card key={day.value} className={isOff ? 'opacity-60' : ''}>
                   <CardHeader>
@@ -169,30 +214,26 @@ export default function SchedulePage() {
                     <CardContent><p className="text-muted-foreground text-sm">يوم عطلة</p></CardContent>
                   ) : (
                     <CardContent>
-                      {(!wh.slots || wh.slots.filter((s) => !s.isBlocked).length === 0) ? (
+                      {visibleSlots.length === 0 ? (
                         <p className="text-muted-foreground text-sm">ما فيه مواعيد متاحة</p>
                       ) : (
                         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                          {wh.slots
-                            .filter((s) => !s.isBlocked)
-                            .filter((s) => s.date && new Date(s.date) >= new Date(new Date().toDateString()))
-                            .filter((s) => {
-                              const d = new Date(s.date);
-                              const limit = new Date();
-                              limit.setDate(limit.getDate() + 14);
-                              return d <= limit;
-                            })
-                            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || a.startTime.localeCompare(b.startTime))
-                            .map((slot) => (
-                              <div key={slot._id} className={`p-2 rounded-lg text-center text-sm border relative group ${slot.isBooked ? 'bg-green-50 border-green-200 text-green-700' : 'bg-blue-50 border-blue-200'}`}>
-                                <p className="font-medium">{formatTime12h(slot.startTime)}</p>
-                                <p className="text-xs">{slot.isBooked ? 'محجوز' : 'متاح'}</p>
-                                <p className="text-[10px] text-muted-foreground mt-0.5">{new Date(slot.date).toLocaleDateString('ar-SA', { weekday: 'long', month: 'numeric', day: 'numeric' })}</p>
-                                {!slot.isBooked && (
-                                  <button onClick={() => deleteSlot(day.value, slot._id!)} className="absolute -top-2 -left-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 className="h-3 w-3" /></button>
-                                )}
-                              </div>
-                            ))}
+                          {visibleSlots.map((slot) => (
+                            <div key={slot._id} className={`p-2 rounded-lg text-center text-sm border relative group ${slot.isBooked ? 'bg-green-50 border-green-200 text-green-700' : 'bg-blue-50 border-blue-200'}`}>
+                              <p className="font-medium">{formatTime12h(slot.startTime)}</p>
+                              <p className="text-xs">{slot.isBooked ? 'محجوز' : 'متاح'}</p>
+                              <p className="text-[10px] text-muted-foreground mt-0.5">{new Date(slot.date).toLocaleDateString('ar-SA', { weekday: 'long', month: 'numeric', day: 'numeric' })}</p>
+                              {!slot.isBooked && (
+                                <button
+                                  onClick={() => deleteSlot(day.value, slot._id!)}
+                                  title="حذف هذا الموعد من هذا اليوم فقط"
+                                  className="absolute -top-2 -left-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
                         </div>
                       )}
                     </CardContent>
@@ -202,6 +243,34 @@ export default function SchedulePage() {
             })}
           </div>
         )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <CalendarOff className="h-5 w-5 text-muted-foreground" />
+              مواعيد محذوفة (خلال ١٤ يوم)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {deletedSlots.length === 0 ? (
+              <p className="text-muted-foreground text-sm">ما حذفت أي موعد. اضغط على أيقونة الحذف على الموعد لإخفائه من يوم واحد فقط.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {deletedSlots.map((slot) => (
+                  <div key={slot.key} className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm">
+                    <span className="font-medium">{formatTime12h(slot.startTime)}</span>
+                    <span className="text-muted-foreground">
+                      {DAY_LABELS[slot.day] || slot.day} - {new Date(slot.date).toLocaleDateString('ar-SA', { month: 'numeric', day: 'numeric' })}
+                    </span>
+                    <button onClick={() => restoreSlot(slot)} className="text-primary hover:bg-primary/10 rounded-full p-1" title="استرجاع الموعد">
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       <Modal isOpen={showModal} onClose={() => setShowModal(false)} title={workingHours.length > 0 ? 'تعديل أيام الدوام' : 'إضافة أيام الدوام'} size="lg">
@@ -256,6 +325,7 @@ export default function SchedulePage() {
               <option value={60}>ساعة</option>
             </select>
           </div>
+          <p className="text-xs text-muted-foreground">تغيير أيام الدوام يعيد بناء المواعيد المتاحة، والمواعيد المحجوزة تبقى كما هي.</p>
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={() => setShowModal(false)}>إلغاء</Button>
             <Button className="flex-1" onClick={handleSave}>احفظ</Button>

@@ -64,6 +64,15 @@ export const doctorApi = {
     api.post('/doctors/slots', data),
   deleteSlot: (day: string, slotId: string) =>
     api.delete(`/doctors/slots/${day}/${slotId}`),
+  getDeletedSlots: () => api.get('/doctors/slots/deleted'),
+  restoreSlot: (data: { day: string; date: string; startTime: string }) =>
+    api.post('/doctors/slots/restore', data),
+  getAssistants: () => api.get('/doctors/assistants'),
+  addAssistant: (data: { name: string; email: string; password: string; phone?: string }) =>
+    api.post('/doctors/assistants', data),
+  updateAssistant: (id: string, data: { name?: string; phone?: string; isActive?: boolean; password?: string }) =>
+    api.put(`/doctors/assistants/${id}`, data),
+  deleteAssistant: (id: string) => api.delete(`/doctors/assistants/${id}`),
   saveWorkingDays: (data: { days: { day: string; startTime: string; endTime: string; isAvailable: boolean }[]; slotDuration: number }) =>
     api.put('/doctors/working-days', data),
 };
@@ -77,6 +86,8 @@ export const appointmentApi = {
     api.put(`/appointments/${id}/status`, data),
   cancel: (id: string, reason?: string) =>
     api.put(`/appointments/${id}/cancel`, { reason }),
+  reschedule: (id: string, data: { date: string; startTime: string }) =>
+    api.put(`/appointments/${id}/reschedule`, data),
   addTreatment: (id: string, data: { treatment: string; markCompleted?: boolean }) =>
     api.put(`/appointments/${id}/treatment`, data),
   getQueueInfo: (doctorId: string) =>

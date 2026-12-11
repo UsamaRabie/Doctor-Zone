@@ -120,6 +120,20 @@ export const login = async (req: AuthRequest, res: Response, next: NextFunction)
       }
     }
 
+    // An assistant signs in to work on one doctor's account, so that doctor has
+    // to exist and be approved before the assistant can get in.
+    if (user.role === 'assistant') {
+      if (!user.doctor) {
+        res.status(403).json({ message: 'هذا الحساب غير مرتبط بطبيب. يرجى التواصل مع الطبيب' });
+        return;
+      }
+      const doctor = await Doctor.findById(user.doctor);
+      if (!doctor || !doctor.isApproved) {
+        res.status(403).json({ message: 'حساب الطبيب الذي تعمل معه قيد المراجعة' });
+        return;
+      }
+    }
+
     const token = generateToken(user._id.toString(), user.role);
 
     res.json({
@@ -131,6 +145,7 @@ export const login = async (req: AuthRequest, res: Response, next: NextFunction)
         email: user.email,
         role: user.role,
         avatar: user.avatar,
+        doctor: user.doctor,
       },
     });
   } catch (error) {
@@ -249,6 +264,14 @@ export const getMe = async (req: AuthRequest, res: Response, next: NextFunction)
       profile = await Doctor.findOne({ user: user._id }).populate('user', '-password');
     } else if (user.role === 'patient') {
       profile = await Patient.findOne({ user: user._id }).populate('user', '-password');
+    } else if (user.role === 'assistant') {
+      // An assistant only gets the parts of the doctor's profile the screens
+      // need, never earnings, reviews or the full document.
+      profile = user.doctor
+        ? await Doctor.findById(user.doctor)
+            .select('user specialty clinicLocation consultationFee slotDuration isApproved')
+            .populate('user', 'name email avatar')
+        : null;
     }
 
     res.json({

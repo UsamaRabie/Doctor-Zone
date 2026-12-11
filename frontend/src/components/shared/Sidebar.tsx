@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Calendar, Users, UserCircle, Star, MessageSquare,
-  Heart, Clock, DollarSign, FileText, Settings, Shield, Info, Activity, UsersRound, Sparkles,
+  Heart, Clock, DollarSign, FileText, Settings, Shield, Info, Activity, UsersRound, Sparkles, UserPlus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAppSelector, useAppDispatch } from '@/hooks/redux';
@@ -34,9 +34,18 @@ const doctorNav: NavItem[] = [
   { label: 'المواعيد', href: '/appointments', icon: <Calendar className="h-5 w-5" /> },
   { label: 'جدول المواعيد', href: '/schedule', icon: <Clock className="h-5 w-5" /> },
   { label: 'المرضى', href: '/patients', icon: <Users className="h-5 w-5" /> },
+  { label: 'المساعدون', href: '/assistants', icon: <UserPlus className="h-5 w-5" /> },
   { label: 'التقييمات', href: '/reviews', icon: <Star className="h-5 w-5" /> },
   { label: 'الأرباح', href: '/earnings', icon: <DollarSign className="h-5 w-5" /> },
   { label: 'الرسائل', href: '/messages', icon: <MessageSquare className="h-5 w-5" /> },
+  { label: 'الملف الشخصي', href: '/profile', icon: <UserCircle className="h-5 w-5" /> },
+  { label: 'عن المنصة', href: '/about', icon: <Info className="h-5 w-5" /> },
+];
+
+// An assistant only works the doctor's appointment desk: no schedule editing, no
+// patients file, no reviews, no earnings.
+const assistantNav: NavItem[] = [
+  { label: 'المواعيد', href: '/appointments', icon: <Calendar className="h-5 w-5" /> },
   { label: 'الملف الشخصي', href: '/profile', icon: <UserCircle className="h-5 w-5" /> },
   { label: 'عن المنصة', href: '/about', icon: <Info className="h-5 w-5" /> },
 ];
@@ -63,6 +72,7 @@ export function Sidebar() {
     switch (user.role) {
       case 'patient': return patientNav;
       case 'doctor': return doctorNav;
+      case 'assistant': return assistantNav;
       case 'admin': return adminNav;
       default: return [];
     }

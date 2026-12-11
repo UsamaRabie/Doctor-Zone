@@ -107,3 +107,19 @@ export const weekDays = [
   { value: 'friday', label: 'الجمعة' },
   { value: 'saturday', label: 'السبت' },
 ];
+
+// A calendar day as `YYYY-MM-DD`, taken from the local date. `toISOString()`
+// converts to UTC first, which names the day before for anyone east of
+// Greenwich and made a booking land on the wrong date.
+export const toDateKey = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+// Reads a `YYYY-MM-DD` key back as that same local day, not UTC midnight. A
+// full timestamp keeps the day it lands on locally.
+export const parseDateKey = (value: string): Date => {
+  const raw = String(value).trim();
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (dateOnly) return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
+  const parsed = new Date(raw);
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+};

@@ -5,7 +5,9 @@ export interface IUserDocument extends Document {
   name: string;
   email: string;
   password?: string;
-  role: 'patient' | 'doctor' | 'admin';
+  role: 'patient' | 'doctor' | 'admin' | 'assistant';
+  // Only set for assistants: the doctor whose account they work on.
+  doctor?: mongoose.Types.ObjectId;
   googleId?: string;
   avatar?: string;
   phone?: string;
@@ -43,8 +45,13 @@ const userSchema = new Schema<IUserDocument>(
     },
     role: {
       type: String,
-      enum: ['patient', 'doctor', 'admin'],
+      enum: ['patient', 'doctor', 'admin', 'assistant'],
       default: 'patient',
+    },
+    doctor: {
+      type: Schema.Types.ObjectId,
+      ref: 'Doctor',
+      index: true,
     },
     googleId: {
       type: String,

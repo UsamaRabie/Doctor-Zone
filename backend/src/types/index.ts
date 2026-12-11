@@ -4,6 +4,7 @@ export enum UserRole {
   PATIENT = 'patient',
   DOCTOR = 'doctor',
   ADMIN = 'admin',
+  ASSISTANT = 'assistant',
 }
 
 export enum AppointmentStatus {
@@ -19,6 +20,7 @@ export interface IUser {
   email: string;
   password?: string;
   role: UserRole;
+  doctor?: string;
   googleId?: string;
   avatar?: string;
   phone?: string;
@@ -126,5 +128,7 @@ export interface AuthRequest extends Request {
   user?: {
     id: string;
     role: UserRole;
+    // The doctor an assistant works for. Filled in by `protect`.
+    doctorId?: string;
   };
 }

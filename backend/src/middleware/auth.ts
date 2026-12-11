@@ -29,7 +29,11 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
       return;
     }
 
-    req.user = { id: user._id.toString(), role: user.role as UserRole };
+    req.user = {
+      id: user._id.toString(),
+      role: user.role as UserRole,
+      doctorId: user.doctor ? user.doctor.toString() : undefined,
+    };
     next();
   } catch (error) {
     res.status(401).json({ message: 'غير مصرح بالوصول. توكن غير صالح' });

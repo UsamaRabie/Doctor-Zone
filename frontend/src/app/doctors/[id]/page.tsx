@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { doctorApi, appointmentApi, patientApi, reviewApi, telegramApi } from '@/lib/api';
-import { formatArabicDate, formatTime12h, formatPrice, getDayNameInArabic, translateRelation } from '@/lib/utils';
+import { formatArabicDate, formatTime12h, formatPrice, getDayNameInArabic, translateRelation, toDateKey, parseDateKey } from '@/lib/utils';
 import { IDoctor, IReview } from '@/types';
 import toast from 'react-hot-toast';
 
@@ -73,7 +73,7 @@ export default function DoctorDetailPage() {
       const dayName = date.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
       const workingDay = doctor.workingHours.find((wd) => wd.day.toLowerCase() === dayName && wd.isAvailable);
       if (workingDay && workingDay.slots.some((s) => !s.isBooked && !s.isBlocked && new Date(s.date).toDateString() === date.toDateString())) {
-        dates.push(date.toISOString().split('T')[0]);
+        dates.push(toDateKey(date));
       }
     }
     return dates;
@@ -81,7 +81,7 @@ export default function DoctorDetailPage() {
 
   const getSlotsForDate = (dateStr: string) => {
     if (!doctor) return [];
-    const date = new Date(dateStr);
+    const date = parseDateKey(dateStr);
     const dayName = date.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
     const workingDay = doctor.workingHours.find((wd) => wd.day.toLowerCase() === dayName);
     if (!workingDay) return [];
@@ -233,7 +233,7 @@ export default function DoctorDetailPage() {
             ) : (
               <div className="grid grid-cols-5 gap-2 max-h-48 overflow-y-auto">
                 {availableDates.map((dateStr) => {
-                  const date = new Date(dateStr);
+                  const date = parseDateKey(dateStr);
                   return (
                     <button key={dateStr} onClick={() => { setSelectedDate(dateStr); setSelectedSlot(null); }} className={`p-2 rounded-lg text-center text-sm transition-colors ${selectedDate === dateStr ? 'bg-primary text-white' : 'bg-muted hover:bg-muted/70'}`}>
                       <p className="text-xs">{date.toLocaleDateString('ar-SA', { weekday: 'short' })}</p>

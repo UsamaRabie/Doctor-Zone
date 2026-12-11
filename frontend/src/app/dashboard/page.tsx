@@ -27,6 +27,8 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user) { router.push('/login'); return; }
     if (user.role === 'admin') { router.push('/admin/dashboard'); return; }
+    // An assistant works the appointment desk; the dashboard is the doctor's.
+    if (user.role === 'assistant') { router.push('/appointments'); return; }
     loadDashboard();
   }, [user]);
 

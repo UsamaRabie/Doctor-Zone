@@ -22,6 +22,16 @@ A full-stack medical appointment booking platform built with the MERN stack. Pat
 - Review patient-submitted ratings and comments
 - Chat with patients in real-time with typing indicators
 - Track earnings history
+- Add assistants to the account and remove them at any time
+- Delete a single time slot for one date without touching any other date, and restore it later
+- Move an appointment to another slot (reschedule)
+
+### Doctor assistant
+- A doctor creates the account from their dashboard (name, email, phone, password): a user with the `assistant` role linked to that one doctor
+- Sees only that doctor's appointments and day queue, and confirms, rejects, completes or moves them
+- No access to another doctor's patients, schedule, earnings or reviews
+- No access to the patient's medical file, the doctor's profile or settings, the working schedule, or the earnings
+- Gets the doctor's new-request notifications
 
 ### Admin
 - Dashboard with platform-wide statistics
@@ -38,7 +48,7 @@ A full-stack medical appointment booking platform built with the MERN stack. Pat
 - Dark mode toggle
 - Responsive design (mobile + desktop)
 - JWT-based authentication
-- Role-based access control (patient / doctor / admin)
+- Role-based access control (patient / doctor / assistant / admin)
 - Real-time notifications for new messages and reviews
 - Cloudinary image upload for avatars
 
@@ -238,6 +248,15 @@ frontend/
 | GET    | /api/admin/analytics     | Admin analytics                    |
 | PUT    | /api/admin/users/:id/toggle-status | Block/unblock user       |
 | PUT    | /api/admin/doctors/:id/verify | Verify doctor                 |
+| GET    | /api/doctors/weekly-view | Doctor or assistant: the week's slots and appointments |
+| GET    | /api/doctors/appointments/list | Doctor or assistant: appointments list |
+| GET/POST | /api/doctors/assistants | List or create the doctor's assistants |
+| PUT/DELETE | /api/doctors/assistants/:id | Update or remove an assistant |
+| DELETE | /api/doctors/slots/:day/:slotId | Delete one slot for one date |
+| GET    | /api/doctors/slots/deleted | Slots deleted in the next 14 days |
+| POST   | /api/doctors/slots/restore | Restore a deleted slot |
+| PUT    | /api/appointments/:id/reschedule | Move an appointment to another slot |
+| GET    | /api/appointments/queue/:doctorId | Day queue (own position for a patient, full list for the doctor and assistant) |
 
 ---
 

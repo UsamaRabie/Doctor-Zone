@@ -34,7 +34,10 @@ interface WeeklyDay {
 
 export default function AppointmentsPage() {
   const { user } = useAppSelector((state) => state.auth);
-  const isDoctor = user?.role === 'doctor';
+  // A doctor and their assistant both work this screen; only the doctor may
+  // open the patient's medical file.
+  const isDoctor = user?.role === 'doctor' || user?.role === 'assistant';
+  const canOpenPatientFile = user?.role === 'doctor';
   const router = useRouter();
 
   // --- Patient state ---
@@ -389,7 +392,7 @@ export default function AppointmentsPage() {
                               {appointment.familyMemberRelation ? ` (${translateRelation(appointment.familyMemberRelation)})` : ''}
                             </p>
                           )}
-                          {isDoctor && patient?.user?.name && (
+                          {isDoctor && canOpenPatientFile && patient?.user?.name && (
                             <Link href={`/patients/${patient?._id}${appointment.familyMemberId ? `?member=${appointment.familyMemberId}` : ''}`} className="text-xs text-primary hover:underline inline-flex items-center gap-1 mt-1">
                               <User className="h-3 w-3" />الملف الطبي للمريض
                             </Link>

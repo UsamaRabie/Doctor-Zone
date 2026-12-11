@@ -2,6 +2,7 @@ export enum UserRole {
   PATIENT = 'patient',
   DOCTOR = 'doctor',
   ADMIN = 'admin',
+  ASSISTANT = 'assistant',
 }
 
 export enum AppointmentStatus {
@@ -17,6 +18,7 @@ export interface IUser {
   email: string;
   password?: string;
   role: UserRole;
+  doctor?: string;
   googleId?: string;
   avatar?: string;
   phone?: string;
@@ -53,6 +55,7 @@ export interface IWorkingDay {
   startTime: string;
   endTime: string;
   slots: ITimeSlot[];
+  blockedSlots?: string[];
 }
 
 export interface ITimeSlot {
