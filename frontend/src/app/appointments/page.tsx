@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Avatar } from '@/components/ui/avatar';
 import { Select } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { appointmentApi, reviewApi } from '@/lib/api';
 import { useAppSelector } from '@/hooks/redux';
@@ -58,6 +59,11 @@ export default function AppointmentsPage() {
   const [weeklyLoading, setWeeklyLoading] = useState(true);
   const [showRequestModal, setShowRequestModal] = useState<WeeklySlot | null>(null);
   const [selectedDay, setSelectedDay] = useState<WeeklyDay | null>(null);
+  // A booked slot can be moved to another of the doctor's free slots; the doctor
+  // and their assistant both do this from this screen.
+  const [rescheduleTarget, setRescheduleTarget] = useState<WeeklySlot | null>(null);
+  const [newDate, setNewDate] = useState('');
+  const [newTime, setNewTime] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -146,6 +152,26 @@ export default function AppointmentsPage() {
     try {
       await appointmentApi.updateStatus(id, { status });
       toast.success(status === 'confirmed' ? 'تم تأكيد الموعد' : status === 'completed' ? 'تم إكمال الموعد' : 'تم إلغاء الموعد');
+      setShowRequestModal(null);
+      loadWeeklyView();
+    } catch (error) { console.error(error); }
+    finally { setActionLoading(false); }
+  };
+
+  const openReschedule = (slot: WeeklySlot) => {
+    setNewDate((slot.date || '').slice(0, 10));
+    setNewTime(slot.startTime);
+    setRescheduleTarget(slot);
+  };
+
+  const handleReschedule = async () => {
+    if (!rescheduleTarget?.appointment) return;
+    if (!newDate || !newTime) { toast.error('يرجى اختيار التاريخ والوقت الجديد'); return; }
+    setActionLoading(true);
+    try {
+      await appointmentApi.reschedule(rescheduleTarget.appointment._id, { date: newDate, startTime: newTime });
+      toast.success('تم تأجيل الموعد');
+      setRescheduleTarget(null);
       setShowRequestModal(null);
       loadWeeklyView();
     } catch (error) { console.error(error); }
@@ -241,7 +267,12 @@ export default function AppointmentsPage() {
                               <Badge variant="outline" className="text-xs">متاح</Badge>
                             )}
                             {slot.isBooked && slot.appointment?.status === 'pending' && (
-                              <Badge className="bg-yellow-500 text-white text-xs">بانتظار التأكيد</Badge>
+                              <div className="flex items-center gap-1">
+                                <Badge className="bg-yellow-500 text-white text-xs">بانتظار التأكيد</Badge>
+                                <button onClick={(e) => { e.stopPropagation(); openReschedule(slot); }} className="p-0.5 rounded-full hover:bg-primary/10 text-primary transition-colors" title="تأجيل الموعد">
+                                  <Calendar className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             )}
                             {slot.isBooked && (slot.appointment?.status === 'confirmed' || slot.appointment?.status === 'completed') && (
                               <div className="flex items-center gap-1">
@@ -250,6 +281,9 @@ export default function AppointmentsPage() {
                                 ) : (
                                   <>
                                     <Badge className="bg-green-600 text-white text-xs">مؤكد</Badge>
+                                    <button onClick={(e) => { e.stopPropagation(); openReschedule(slot); }} className="p-0.5 rounded-full hover:bg-primary/10 text-primary transition-colors" title="تأجيل الموعد">
+                                      <Calendar className="h-3.5 w-3.5" />
+                                    </button>
                                     <button onClick={(e) => { e.stopPropagation(); handleStatusUpdate(slot.appointment!._id, 'completed'); }} className="p-0.5 rounded-full hover:bg-green-100 text-green-600 transition-colors" title="إنهاء الكشف">
                                       <CheckCircle className="h-3.5 w-3.5" />
                                     </button>
@@ -349,6 +383,24 @@ export default function AppointmentsPage() {
                 <Button variant="outline" className="flex-1" onClick={() => setShowRequestModal(null)}>إغلاق</Button>
                 <Button variant="destructive" className="flex-1" onClick={() => handleStatusUpdate(showRequestModal.appointment!._id, 'cancelled')} loading={actionLoading}>رفض</Button>
                 <Button variant="success" className="flex-1" onClick={() => handleStatusUpdate(showRequestModal.appointment!._id, 'confirmed')} loading={actionLoading}>قبول</Button>
+              </div>
+            </div>
+          )}
+        </Modal>
+
+        <Modal isOpen={!!rescheduleTarget} onClose={() => setRescheduleTarget(null)} title="تأجيل الموعد" size="sm">
+          {rescheduleTarget?.appointment && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                {rescheduleTarget.appointment.patientName}
+                {rescheduleTarget.date ? ` · ${formatArabicDate(rescheduleTarget.date)}` : ''}
+                {` · ${formatTime12h(rescheduleTarget.startTime)}`}
+              </p>
+              <Input type="date" label="التاريخ الجديد" value={newDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setNewDate(e.target.value)} />
+              <Input type="time" label="الوقت الجديد" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
+              <div className="flex gap-3">
+                <Button variant="outline" className="flex-1" onClick={() => setRescheduleTarget(null)}>إغلاق</Button>
+                <Button className="flex-1" onClick={handleReschedule} loading={actionLoading}>حفظ الموعد الجديد</Button>
               </div>
             </div>
           )}
