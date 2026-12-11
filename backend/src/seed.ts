@@ -168,7 +168,7 @@ async function seed() {
     const existingPatient = await User.findOne({ email: patientEmail });
     if (!existingPatient) {
       const patientUser = await User.create({
-        name: 'عمر المستخدم',
+        name: 'أحمد محمد',
         email: patientEmail,
         password: '123456',
         role: 'patient',
@@ -183,12 +183,12 @@ async function seed() {
         chronicDiseases: [{ name: 'سكري من النوع الثاني', diagnosedDate: new Date('2022-03-15'), notes: 'يحتاج متابعة دورية', reminderInterval: 90 }],
         familyMembers: [
           { name: 'فاطمة أحمد', relation: 'wife', gender: 'female', dateOfBirth: new Date('1990-05-20'), allergies: [] },
-          { name: 'محمد عمر', relation: 'son', gender: 'male', dateOfBirth: new Date('2018-11-10'), allergies: ['ربو'] },
-          { name: 'نور عمر', relation: 'daughter', gender: 'female', dateOfBirth: new Date('2020-07-03'), allergies: [] },
+          { name: 'محمد أحمد', relation: 'son', gender: 'male', dateOfBirth: new Date('2018-11-10'), allergies: ['ربو'] },
+          { name: 'نور أحمد', relation: 'daughter', gender: 'female', dateOfBirth: new Date('2020-07-03'), allergies: [] },
         ],
       });
 
-      console.log('✅ تم إضافة المريض: عمر المستخدم');
+      console.log('✅ تم إضافة المريض: أحمد محمد');
     } else {
       console.log('⚠️  المريض موجود مسبقاً');
     }
@@ -226,7 +226,7 @@ async function seed() {
       console.log(`   ${doc.name.padEnd(16)} | ${doc.email.padEnd(25)} | ${doc.specialty}`);
     }
     console.log('\n👤 المريض:');
-    console.log(`   عمر المستخدم          | patient@test.com`);
+    console.log(`   أحمد محمد            | patient@test.com`);
     console.log('\n👑 المشرف:');
     console.log(`   مدير النظام           | ${adminEmail}`);
     console.log('\n━ كلمة مرور الأطباء والمريض: 123456 ━');
