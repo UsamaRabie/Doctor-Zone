@@ -90,7 +90,7 @@ export default function DashboardPage() {
                   <CardContent>
                     <div className="h-80">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={monthlyData}>
+                        <BarChart data={monthlyData} margin={{ top: 20 }}>
                           <CartesianGrid strokeDasharray="3 3" />
                           <XAxis dataKey="name" /><YAxis allowDecimals={false} />
                           <Tooltip />

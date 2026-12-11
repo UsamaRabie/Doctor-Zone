@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { adminApi } from '@/lib/api';
 import { formatPrice } from '@/lib/utils';
 import { AdminStats } from '@/types';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LabelList } from 'recharts';
 
 const COLORS = ['#3b82f6', '#22c55e', '#eab308', '#ef4444', '#a855f7'];
 
@@ -19,7 +19,13 @@ export default function AdminDashboardPage() {
 
   useEffect(() => { adminApi.getDashboard().then((res) => setStats(res.data.stats)).catch(console.error).finally(() => setLoading(false)); }, []);
 
-  const monthlyData = stats?.monthlyAppointments.map((m) => ({ name: ['يناير', 'فبراير', 'مارس', 'إبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][m._id - 1], مواعيد: m.count })) || [];
+  // Every month is drawn, the same way the doctor dashboard does it, so a single
+  // busy month is a bar among twelve instead of one block filling the panel.
+  const monthNames = ['يناير', 'فبراير', 'مارس', 'إبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const monthlyData = monthNames.map((name, index) => {
+    const month = stats?.monthlyAppointments?.find((m) => m._id === index + 1);
+    return { name, مواعيد: month?.count || 0 };
+  });
   const specialtyData = stats?.popularSpecialties.map((s) => ({ name: s._id, value: s.count })) || [];
 
   return (
@@ -45,7 +51,7 @@ export default function AdminDashboardPage() {
             )}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <Card><CardHeader><CardTitle>المواعيد الشهرية</CardTitle></CardHeader><CardContent><div className="h-80">
-                <ResponsiveContainer width="100%" height="100%"><BarChart data={monthlyData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis /><Tooltip /><Bar dataKey="مواعيد" fill="#3b82f6" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
+                <ResponsiveContainer width="100%" height="100%"><BarChart data={monthlyData} margin={{ top: 20 }}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="مواعيد" fill="#3b82f6" radius={[4, 4, 0, 0]}><LabelList dataKey="مواعيد" position="top" fill="#6b7280" fontSize={12} formatter={(value: number) => (value ? value : '')} /></Bar></BarChart></ResponsiveContainer>
               </div></CardContent></Card>
               <Card><CardHeader><CardTitle>التخصصات الأكثر شيوعاً</CardTitle></CardHeader><CardContent><div className="h-80">
                 <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={specialtyData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>{specialtyData.map((_, index) => <Cell key={index} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer>
