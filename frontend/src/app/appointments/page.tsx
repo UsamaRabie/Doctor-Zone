@@ -35,10 +35,10 @@ interface WeeklyDay {
 
 export default function AppointmentsPage() {
   const { user } = useAppSelector((state) => state.auth);
-  // A doctor and their assistant both work this screen; only the doctor may
-  // open the patient's medical file.
+  // A doctor and their assistant both work this screen, and both look a patient
+  // up from it; writing a treatment still happens only on the doctor's side.
   const isDoctor = user?.role === 'doctor' || user?.role === 'assistant';
-  const canOpenPatientFile = user?.role === 'doctor';
+  const canOpenPatientFile = isDoctor;
   const router = useRouter();
 
   // --- Patient state ---

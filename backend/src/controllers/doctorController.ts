@@ -31,7 +31,7 @@ const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
  * The doctor a signed-in user acts for: their own profile for a doctor, the
  * linked doctor for an assistant. Nobody else has one.
  */
-const getScopedDoctor = async (req: AuthRequest) => {
+export const getScopedDoctor = async (req: AuthRequest) => {
   if (req.user?.role === 'doctor') return Doctor.findOne({ user: req.user.id });
   if (req.user?.role === 'assistant' && req.user.doctorId) return Doctor.findById(req.user.doctorId);
   return null;
@@ -224,7 +224,7 @@ export const updateDoctorProfile = async (req: AuthRequest, res: Response, next:
  */
 export const getDoctorPatients = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const doctor = await Doctor.findOne({ user: req.user?.id });
+    const doctor = await getScopedDoctor(req);
     if (!doctor) {
       res.status(404).json({ message: 'الطبيب غير موجود' });
       return;

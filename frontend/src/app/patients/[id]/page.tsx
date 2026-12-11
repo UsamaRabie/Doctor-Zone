@@ -10,6 +10,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { patientApi, appointmentApi } from '@/lib/api';
+import { useAppSelector } from '@/hooks/redux';
 import { formatArabicDate, formatTime12h, formatPrice, translateRelation } from '@/lib/utils';
 import { FileText, Beaker, Activity, Stethoscope, Calendar, Clock, Eye } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -19,6 +20,9 @@ export const dynamic = 'force-dynamic';
 export default function PatientHistoryPage() {
   const params = useParams();
   const searchParams = useSearchParams();
+  // An assistant reads the file; writing the treatment stays with the doctor.
+  const { user: authUser } = useAppSelector((state) => state.auth);
+  const canWriteTreatment = authUser?.role === 'doctor';
   const [patient, setPatient] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showTreatment, setShowTreatment] = useState<string | false>(false);
@@ -68,8 +72,8 @@ export default function PatientHistoryPage() {
     finally { setTreatmentLoading(false); }
   };
 
-  if (loading) return <DashboardLayout allowedRoles={['doctor']}><Skeleton className="h-96 w-full rounded-2xl" /></DashboardLayout>;
-  if (!patient) return <DashboardLayout allowedRoles={['doctor']}><div className="text-center py-16"><p className="text-xl">المريض غير موجود</p></div></DashboardLayout>;
+  if (loading) return <DashboardLayout allowedRoles={['doctor', 'assistant']}><Skeleton className="h-96 w-full rounded-2xl" /></DashboardLayout>;
+  if (!patient) return <DashboardLayout allowedRoles={['doctor', 'assistant']}><div className="text-center py-16"><p className="text-xl">المريض غير موجود</p></div></DashboardLayout>;
 
   const user = patient.user || {};
   const tabs = [
@@ -80,7 +84,7 @@ export default function PatientHistoryPage() {
   ];
 
   return (
-    <DashboardLayout allowedRoles={['doctor']}>
+    <DashboardLayout allowedRoles={['doctor', 'assistant']}>
       <div className="space-y-6">
         <Card>
           <CardContent className="p-6">
@@ -205,9 +209,11 @@ export default function PatientHistoryPage() {
 
         {activeTab === 'treatment' && (
           <div className="space-y-3">
-            <div className="flex justify-end">
-              <Button onClick={() => setShowTreatment(patient.latestAppointmentId)}><Stethoscope className="h-4 w-4 ml-2" />كتابة علاج</Button>
-            </div>
+            {canWriteTreatment && (
+              <div className="flex justify-end">
+                <Button onClick={() => setShowTreatment(patient.latestAppointmentId)}><Stethoscope className="h-4 w-4 ml-2" />كتابة علاج</Button>
+              </div>
+            )}
             {patient.treatments?.length === 0 ? (
               <Card><CardContent className="py-12 text-center text-muted-foreground">لا توجد علاجات مسجلة</CardContent></Card>
             ) : (

@@ -42,10 +42,11 @@ const doctorNav: NavItem[] = [
   { label: 'عن المنصة', href: '/about', icon: <Info className="h-5 w-5" /> },
 ];
 
-// An assistant only works the doctor's appointment desk: no schedule editing, no
-// patients file, no reviews, no earnings.
+// An assistant works the doctor's appointment desk and looks patients up there:
+// no schedule editing, no reviews, no earnings.
 const assistantNav: NavItem[] = [
   { label: 'المواعيد', href: '/appointments', icon: <Calendar className="h-5 w-5" /> },
+  { label: 'المرضى', href: '/patients', icon: <Users className="h-5 w-5" /> },
   { label: 'الملف الشخصي', href: '/profile', icon: <UserCircle className="h-5 w-5" /> },
   { label: 'عن المنصة', href: '/about', icon: <Info className="h-5 w-5" /> },
 ];

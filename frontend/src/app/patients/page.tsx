@@ -53,7 +53,7 @@ export default function PatientsPage() {
   }, [debouncedSearch]);
 
   return (
-    <DashboardLayout allowedRoles={['doctor']}>
+    <DashboardLayout allowedRoles={['doctor', 'assistant']}>
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>

@@ -5,6 +5,7 @@ import Doctor from '../models/Doctor';
 import Appointment from '../models/Appointment';
 import User from '../models/User';
 import { AuthRequest } from '../types';
+import { getScopedDoctor } from './doctorController';
 
 export const getMyProfile = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -319,7 +320,7 @@ export const toggleFavorite = async (req: AuthRequest, res: Response, next: Next
 /* Doctor views patient full history (only with appointment) */
 export const getPatientFullHistoryForDoctor = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const doctor = await Doctor.findOne({ user: req.user?.id });
+    const doctor = await getScopedDoctor(req);
     if (!doctor) { res.status(403).json({ message: 'غير مصرح' }); return; }
 
     const memberId = req.query.member as string | undefined;

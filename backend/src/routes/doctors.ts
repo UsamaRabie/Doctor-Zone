@@ -39,7 +39,7 @@ router.get('/public-stats', getPublicStats);
 router.get('/me', protect, authorize('doctor'), getMyDoctorProfile);
 router.get('/weekly-view', protect, authorize('doctor', 'assistant'), getDoctorWeeklyView);
 router.get('/appointments/list', protect, authorize('doctor', 'assistant'), getDoctorAppointments);
-router.get('/patients', protect, authorize('doctor'), getDoctorPatients);
+router.get('/patients', protect, authorize('doctor', 'assistant'), getDoctorPatients);
 router.get('/stats/dashboard', protect, authorize('doctor'), getDoctorStats);
 
 // Assistants are created and managed by their own doctor.

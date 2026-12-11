@@ -49,6 +49,6 @@ router.get('/treatments', protect, authorize('patient'), getMyTreatments);
 router.post('/favorites/:doctorId', protect, authorize('patient'), toggleFavorite);
 
 router.get('/:patientId/shared', protect, authorize('doctor'), getSharedPatientData);
-router.get('/:patientId/full-history', protect, authorize('doctor'), getPatientFullHistoryForDoctor);
+router.get('/:patientId/full-history', protect, authorize('doctor', 'assistant'), getPatientFullHistoryForDoctor);
 
 export default router;
