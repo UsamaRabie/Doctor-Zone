@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Review from '../models/Review';
+import { IS_PRODUCTION } from './env';
 
 const connectDB = async (): Promise<void> => {
   try {
@@ -8,7 +9,7 @@ const connectDB = async (): Promise<void> => {
 
     // Index maintenance is a development convenience; a production boot must
     // not silently drop or rebuild indexes.
-    if (process.env.NODE_ENV !== 'production') {
+    if (!IS_PRODUCTION) {
       try {
         await conn.connection.db!.collection('reviews').dropIndex('appointment_1');
         console.log('Dropped old unique index on reviews.appointment');

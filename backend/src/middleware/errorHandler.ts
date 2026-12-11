@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { NODE_ENV } from '../config/env';
 
 interface AppError extends Error {
   statusCode?: number;
@@ -45,7 +46,7 @@ export const errorHandler = (err: AppError, req: Request, res: Response, next: N
   res.status(statusCode).json({
     success: false,
     message,
-    stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
+    stack: NODE_ENV === 'development' ? err.stack : undefined,
   });
 };
 
