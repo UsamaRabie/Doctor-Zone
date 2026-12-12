@@ -13,6 +13,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import toast from 'react-hot-toast';
 
+// Google Sign-In only works with a Google OAuth web client id. Set
+// NEXT_PUBLIC_GOOGLE_CLIENT_ID in frontend/.env.local (the same value as
+// GOOGLE_CLIENT_ID on the backend) and add this site's origin to that client's
+// authorised JavaScript origins. Until then the button stays hidden, instead of
+// rendering a button that only answers "The given client ID is not found".
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<'patient' | 'doctor'>('patient');
@@ -30,13 +37,14 @@ export default function RegisterPage() {
   }, [token, router]);
 
   useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.onload = () => {
       if (window.google) {
         window.google.accounts.id.initialize({
-          client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || 'your-google-client-id',
+          client_id: GOOGLE_CLIENT_ID,
           callback: handleGoogleResponse,
         });
         window.google.accounts.id.renderButton(
@@ -89,11 +97,15 @@ export default function RegisterPage() {
             <button onClick={() => setRole('patient')} className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${role === 'patient' ? 'bg-white dark:bg-gray-800 shadow-sm' : 'text-muted-foreground'}`}>مريض</button>
             <button onClick={() => setRole('doctor')} className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${role === 'doctor' ? 'bg-white dark:bg-gray-800 shadow-sm' : 'text-muted-foreground'}`}>طبيب</button>
           </div>
-          <div id="google-signin-button" className="flex justify-center" />
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
-            <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-2 text-muted-foreground">أو</span></div>
-          </div>
+          {GOOGLE_CLIENT_ID && (
+            <>
+              <div id="google-signin-button" className="flex justify-center" />
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
+                <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-2 text-muted-foreground">أو</span></div>
+              </div>
+            </>
+          )}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <Input label="الاسم الكامل" placeholder="الاسم ثلاثي" {...reg('name')} error={errors.name?.message} />
             <Input label="البريد الإلكتروني" type="email" placeholder="example@email.com" {...reg('email')} error={errors.email?.message} />
