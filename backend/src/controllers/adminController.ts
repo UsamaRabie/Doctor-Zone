@@ -238,7 +238,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response, next: NextFun
 export const getAdminAnalytics = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const [appointmentStats, doctorStats, userStats] = await Promise.all([
+    const [appointmentStats, doctorStats, userStats, specialtyStats] = await Promise.all([
       Appointment.aggregate([
         {
           $group: {
@@ -268,11 +268,22 @@ export const getAdminAnalytics = async (req: AuthRequest, res: Response, next: N
         },
         { $sort: { _id: 1 } },
       ]),
+      // Bookings per specialty, the number the analytics chart draws. Counting
+      // doctors instead gave one per specialty (each seeded doctor has their own),
+      // so every bar came out the same length.
+      Appointment.aggregate([
+        { $match: { status: { $ne: 'cancelled' } } },
+        { $group: { _id: '$doctor', count: { $sum: 1 } } },
+        { $lookup: { from: 'doctors', localField: '_id', foreignField: '_id', as: 'doctor' } },
+        { $unwind: '$doctor' },
+        { $group: { _id: '$doctor.specialty', count: { $sum: '$count' } } },
+        { $sort: { count: -1 } },
+      ]),
     ]);
 
     res.json({
       success: true,
-      analytics: { appointmentStats, doctorStats, userStats },
+      analytics: { appointmentStats, doctorStats, userStats, specialtyStats },
     });
   } catch (error) {
     next(error);
