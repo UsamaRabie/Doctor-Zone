@@ -19,13 +19,20 @@ interface AuthState {
   token: string | null;
   loading: boolean;
   error: string | null;
+  // The store always starts signed out, on the server and in the browser, so the
+  // first client render matches the HTML the server sent. The saved session is
+  // read from localStorage after mount (see AuthHydrator) and `ready` turns true
+  // once that has happened, so nothing redirects to the login screen before the
+  // stored session has had a chance to load.
+  ready: boolean;
 }
 
 const initialState: AuthState = {
-  user: typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('user') || 'null') : null,
-  token: typeof window !== 'undefined' ? localStorage.getItem('token') : null,
+  user: null,
+  token: null,
   loading: false,
   error: null,
+  ready: false,
 };
 
 export const login = createAsyncThunk(
@@ -80,10 +87,17 @@ const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
+    // Puts the session saved in localStorage back into the store after mount.
+    rehydrate: (state, action: PayloadAction<{ user: IUser | null; token: string | null }>) => {
+      state.user = action.payload.user;
+      state.token = action.payload.token;
+      state.ready = true;
+    },
     logout: (state) => {
       state.user = null;
       state.token = null;
       state.error = null;
+      state.ready = true;
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       clearCookie();
@@ -101,6 +115,7 @@ const authSlice = createSlice({
       .addCase(login.pending, (state) => { state.loading = true; state.error = null; })
       .addCase(login.fulfilled, (state, action) => {
         state.loading = false;
+        state.ready = true;
         state.user = action.payload.user;
         state.token = action.payload.token;
         localStorage.setItem('token', action.payload.token);
@@ -114,6 +129,7 @@ const authSlice = createSlice({
       .addCase(register.pending, (state) => { state.loading = true; state.error = null; })
       .addCase(register.fulfilled, (state, action) => {
         state.loading = false;
+        state.ready = true;
         state.user = action.payload.user;
         state.token = action.payload.token;
         localStorage.setItem('token', action.payload.token);
@@ -127,6 +143,7 @@ const authSlice = createSlice({
       .addCase(googleAuth.pending, (state) => { state.loading = true; state.error = null; })
       .addCase(googleAuth.fulfilled, (state, action) => {
         state.loading = false;
+        state.ready = true;
         state.user = action.payload.user;
         state.token = action.payload.token;
         localStorage.setItem('token', action.payload.token);
@@ -146,5 +163,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { logout, setUser, clearError } = authSlice.actions;
+export const { rehydrate, logout, setUser, clearError } = authSlice.actions;
 export default authSlice.reducer;

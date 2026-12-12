@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
@@ -23,16 +23,14 @@ const homeFor = (role?: string) => {
 };
 
 export function DashboardLayout({ children, allowedRoles, publicAccess = false }: DashboardLayoutProps) {
-  const { user, token } = useAppSelector((state) => state.auth);
+  // `ready` is false until the saved session has been read from localStorage
+  // after mount. Waiting for it keeps the first render identical to the server's
+  // and stops a signed-in reload from being bounced to the login screen.
+  const { user, token, ready } = useAppSelector((state) => state.auth);
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
+    if (!ready) return;
     if (!token) {
       if (!publicAccess) router.push('/login');
       return;
@@ -42,13 +40,13 @@ export function DashboardLayout({ children, allowedRoles, publicAccess = false }
     if (allowedRoles && user && !allowedRoles.includes(user.role)) {
       router.replace(homeFor(user.role));
     }
-  }, [token, user, allowedRoles, router, mounted, publicAccess]);
+  }, [token, user, allowedRoles, router, ready, publicAccess]);
 
   if (publicAccess && !token) {
     return <PublicLayout>{children}</PublicLayout>;
   }
 
-  if (!mounted || !token || !user) {
+  if (!ready || !token || !user) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" />
