@@ -118,11 +118,10 @@ const freeSlots = (view) => allSlots(view).filter((s) => !s.isBooked && !s.isBlo
   const treat = await call(`/appointments/${appt1._id}/treatment`, { method: 'PUT', token: doc1.token, body: { treatment: 'راحة تامة لمدة يومين' } });
   check('doctor can write a treatment from the patient file', treat.status === 200, `HTTP ${treat.status} ${treat.json?.message || ''}`);
   const treatSeen = await call(`/patients/${patientDoc1._id}/full-history`, { token: doc1.token });
-  const treatments = treatSeen.json?.treatments || [];
-  const stored = await db.collection('appointments').findOne({ _id: new mongoose.Types.ObjectId(appt1._id) });
+  const treatments = treatSeen.json?.patient?.treatments || [];
   check('the treatment shows in the patient file',
     treatments.some((t) => (t.treatment || '').includes('راحة تامة')),
-    `${treatments.length} treatments, appointment holds ${JSON.stringify(stored?.treatment || null)}, familyMemberId=${JSON.stringify(stored?.familyMemberId ?? 'absent')}`);
+    `${treatments.length} treatments in the patient file`);
 
   // a second, still-pending patient
   const view2 = await call('/doctors/weekly-view', { token: doc1.token });
@@ -221,7 +220,9 @@ const freeSlots = (view) => allSlots(view).filter((s) => !s.isBooked && !s.isBlo
   const deletedAfter = await call('/doctors/slots/deleted', { token: doc1.token });
   const stillListed = (deletedAfter.json?.deletedSlots || []).find((d) => d.startTime === target.startTime && toDateKey(d.date) === target.dateKey);
   const view4 = await call('/doctors/weekly-view', { token: doc1.token });
-  const back = allSlots(view4.json || {}).find((s2) => s2.slotId === target.slotId);
+  // A restored slot is re-created, so it carries a new slot id: a slot is the
+  // same slot when it sits on the same date at the same time.
+  const back = allSlots(view4.json || {}).find((s2) => s2.dateKey === target.dateKey && s2.startTime === target.startTime);
   check('restoring removes it from the list and puts the slot back', restore.status === 200 && !stillListed && !!back && !back.isBlocked, `HTTP ${restore.status}, listed=${!!stillListed}, back=${!!back}`);
 
   const failed = results.filter((r) => !r.ok);

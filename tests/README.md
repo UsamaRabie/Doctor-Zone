@@ -37,13 +37,16 @@ as well. The browser file needs Chrome at `/usr/bin/google-chrome` or `DZ_CHROME
 | `api/08-analytics` | admin dashboard and admin analytics numbers against the database, the specialty chart's doctors and bookings per specialty, doctor dashboard numbers, who may read the reports |
 | `ui/09-pages` | public, patient, doctor, assistant and admin pages in headless Chrome, failing on React hydration errors, crash text or a blank body; signing out clears the session and the guard sends a signed-out browser back to the login page |
 
-## Known gaps
+## Notes
 
-- Two checks in `api/05` are red and are being looked at rather than papered
-  over: the treatment a doctor writes is stored on the appointment but does not
-  come back in the patient file, and a restored slot returns 200 and leaves the
-  deleted list but does not reappear in the weekly view. Both may be real
-  findings; neither has been confirmed either way yet.
+- Two checks in `api/05` were written against the wrong shape and are fixed
+  here, not against the app: the patient file returns treatments under
+  `patient.treatments`, and a restored slot comes back with a new slot id, so it
+  is matched by date and start time rather than by id.
 - There is no upload check. The old suite posted a file to a live Cloudinary
   account with the account secret, which does not belong in a repo. A local
   stub would close the gap.
+- Slots are judged on the clinic's clock (`TZ=Africa/Cairo`, exported by
+  `run_suite.sh`). The API refuses a slot whose time has already passed, so the
+  checks only take slots at least an hour away; run the suite at any hour and it
+  should behave the same.
